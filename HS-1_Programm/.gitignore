@@ -21,3 +21,4 @@ CPackSourceConfig.cmake
 *.user
 .history/
 .csv
+.history
