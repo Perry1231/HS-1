@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.14...3.30)
 
-# 1. Пригнічуємо політики FetchContent
+# 1. Suppress FetchContent policies
 if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
 endif()
@@ -12,7 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(FetchContent)
 
-# 2. Завантаження JSON
+# 2. Fetch JSON
 FetchContent_Declare(
     json
     URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
@@ -20,7 +20,8 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(json)
 
-# 3. Завантаження Raylib
+# 3. Fetch Raylib (force as a static library)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     raylib
     URL https://github.com/raysan5/raylib/archive/refs/tags/5.0.tar.gz
@@ -28,7 +29,7 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(raylib)
 
-# 4. Основний проєкт
+# 4. Main project
 add_executable(HS1_App
     app.cpp
     serial_reader.cpp
@@ -42,5 +43,20 @@ target_link_libraries(HS1_App PRIVATE
 )
 
 if(WIN32)
-    target_link_libraries(HS1_App PRIVATE winmm setupapi)
+    target_link_libraries(HS1_App PRIVATE winmm setupapi gdi32 opengl32)
+    
+    # Embed MinGW runtime (libstdc++, libgcc, winpthread) inside the .exe
+    if(MINGW)
+        target_link_options(HS1_App PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
+endif()
+
+# 5. Automatically copy the Models folder next to HS1_App.exe after building
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models")
+    add_custom_command(TARGET HS1_App POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/Models"
+            "$<TARGET_FILE_DIR:HS1_App>/Models"
+        COMMENT "Copying Models/ directory next to HS1_App.exe..."
+    )
 endif()
