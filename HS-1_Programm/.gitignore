@@ -25,4 +25,7 @@ program_settings.txt
 .vs/
 *.user
 .history/
-.NewIdeas.txt
+
+
+# Dop files
+NewIdeas.txt
