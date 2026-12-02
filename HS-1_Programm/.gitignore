@@ -24,7 +24,7 @@ program_settings.txt
 .vscode/
 .vs/
 *.user
-.history/
+history
 
 
 # Dop files
