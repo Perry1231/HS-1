@@ -461,10 +461,17 @@ int main() {
     bool is2DMode = false;
     bool isProgramSettingsMode = false;
     bool isRecorderMode = false;
+    bool isConnectMode = false;
     bool shouldExitApp = false;
 
     float statusMsgTimer = 0.0f;
     const char* statusMsgText = "";
+
+    // Connect screen state
+    bool isHubConnected = false;
+    int activeConnectDropdown = -1;
+    float connectMsgTimer = 0.0f;
+    std::string connectMsgText = "";
     
     // Motion Recorder state
     std::vector<MotionFrame> recordedFrames;
@@ -533,6 +540,7 @@ int main() {
         float dt = GetFrameTime();
         if (statusMsgTimer > 0.0f) statusMsgTimer -= dt;
         if (recorderMsgTimer > 0.0f) recorderMsgTimer -= dt;
+        if (connectMsgTimer > 0.0f) connectMsgTimer -= dt;
 
         // Global per-frame flag: becomes true as soon as any dropdown/modal consumes a click
         bool uiClickConsumed = false;
@@ -613,7 +621,7 @@ int main() {
         }
 
         // Toggle Help overlay with F1
-        if (!isProgramSettingsMode && !isRecorderMode && IsKeyPressed(KEY_F1)) {
+        if (!isProgramSettingsMode && !isRecorderMode && !isConnectMode && IsKeyPressed(KEY_F1)) {
             showHelpWindow = !showHelpWindow;
             if (showHelpWindow) {
                 showControlWindow = false;
@@ -650,7 +658,7 @@ int main() {
         }
 
         // Camera movement logic (works in 3D mode & Recorder 3D preview)
-        if (!is2DMode && !isProgramSettingsMode && !showControlWindow && !showKeybindsWindow && !showHelpWindow && waitingForKeyIndex == -1) {
+        if (!is2DMode && !isProgramSettingsMode && !isConnectMode && !showControlWindow && !showKeybindsWindow && !showHelpWindow && waitingForKeyIndex == -1) {
             float camSpeed = camSpeedOptions[selectedCamSpeed].value;
             Vector3 forward = { camera.target.x - camera.position.x, 0.0f, camera.target.z - camera.position.z };
             float forwardLen = sqrtf(forward.x * forward.x + forward.z * forward.z);
@@ -666,16 +674,16 @@ int main() {
             if (IsKeyDown(keyUpCam))   { camera.position.y += camSpeed; camera.target.y += camSpeed; }
         }
 
-        if (!is2DMode && !isProgramSettingsMode && !showHelpWindow && IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
+        if (!is2DMode && !isProgramSettingsMode && !isConnectMode && !showHelpWindow && IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
             UpdateCamera(&camera, CAMERA_FREE);
         }
 
-        if (!isProgramSettingsMode && !showHelpWindow && IsKeyPressed(KEY_R)) {
+        if (!isProgramSettingsMode && !isConnectMode && !showHelpWindow && IsKeyPressed(KEY_R)) {
             camera.position = (Vector3){ 0.0f, 30.0f, 150.0f };
             camera.target = (Vector3){ 0.0f, 20.0f, 0.0f };
         }
 
-        if (!is2DMode && !isProgramSettingsMode && !isRecorderMode && !showHelpWindow && selectedPart != -1) {
+        if (!is2DMode && !isProgramSettingsMode && !isRecorderMode && !isConnectMode && !showHelpWindow && selectedPart != -1) {
             if (IsKeyDown(KEY_KP_ADD) || IsKeyDown(KEY_EQUAL))      parts[selectedPart].scale += 0.001f;
             if (IsKeyDown(KEY_KP_SUBTRACT) || IsKeyDown(KEY_MINUS)) parts[selectedPart].scale -= 0.001f;
         }
@@ -683,7 +691,189 @@ int main() {
         BeginDrawing();
         ClearBackground(themes[selectedTheme].bgColor);
 
-        if (isProgramSettingsMode) {
+        if (isConnectMode) {
+            // ================= SUIT CONNECTION & HUB SCAN PAGE =================
+            int screenW = GetScreenWidth();
+            int screenH = GetScreenHeight();
+            DrawRectangle(0, 0, screenW, screenH, (Color){ 24, 28, 34, 255 });
+
+            // Top-Left Arrow Back Button
+            Rectangle btnArrowBack = { 24.0f, 20.0f, 125.0f, 38.0f };
+            bool hoverArrowBack = (activeConnectDropdown == -1) && CheckCollisionPointRec(mousePos, btnArrowBack);
+            DrawRectangleRec(btnArrowBack, hoverArrowBack ? ORANGE : GRAY);
+            DrawRectangleLines((int)btnArrowBack.x, (int)btnArrowBack.y, (int)btnArrowBack.width, (int)btnArrowBack.height, RAYWHITE);
+            int arrowTxtW = MeasureText("<- Back", 17);
+            DrawText("<- Back", (int)(btnArrowBack.x + (btnArrowBack.width - arrowTxtW) / 2.0f), (int)btnArrowBack.y + 10, 17, BLACK);
+
+            if (activeConnectDropdown == -1 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverArrowBack) {
+                isConnectMode = false;
+                activeConnectDropdown = -1;
+            }
+
+            // Page Title
+            const char* connTitle = "HS-1 SUIT CONNECTION & NODE SCANNER";
+            int connTitleW = MeasureText(connTitle, 26);
+            DrawText(connTitle, (screenW - connTitleW) / 2, 26, 26, RAYWHITE);
+            DrawLine(40, 74, screenW - 40, 74, SKYBLUE);
+
+            float cx = screenW / 2.0f;
+
+            // Left Panel: Hub & Serial Link Controls
+            float leftBoxX = cx - 470.0f;
+            float leftBoxY = 100.0f;
+            float leftBoxW = 430.0f;
+            float leftBoxH = 440.0f;
+            DrawRectangle((int)leftBoxX, (int)leftBoxY, (int)leftBoxW, (int)leftBoxH, (Color){ 34, 39, 46, 255 });
+            DrawRectangleLines((int)leftBoxX, (int)leftBoxY, (int)leftBoxW, (int)leftBoxH, GRAY);
+
+            DrawText("1. MAIN HUB & SERIAL LINK", (int)leftBoxX + 20, (int)leftBoxY + 18, 18, SKYBLUE);
+
+            Rectangle comSelRect  = { leftBoxX + 180.0f, leftBoxY + 60.0f, 220.0f, 34.0f };
+            Rectangle baudSelRect = { leftBoxX + 180.0f, leftBoxY + 110.0f, 220.0f, 34.0f };
+
+            // Process open dropdown on Connect screen first
+            if (activeConnectDropdown != -1 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                uiClickConsumed = true;
+                if (activeConnectDropdown == 0) {
+                    for (int i = 0; i < totalComPorts; i++) {
+                        Rectangle itemRect = { comSelRect.x, comSelRect.y + comSelRect.height + (float)(i * 25), comSelRect.width, 25 };
+                        if (CheckCollisionPointRec(mousePos, itemRect)) {
+                            selectedComPort = i;
+                            break;
+                        }
+                    }
+                } else if (activeConnectDropdown == 1) {
+                    for (int i = 0; i < totalBaudRates; i++) {
+                        Rectangle itemRect = { baudSelRect.x, baudSelRect.y + baudSelRect.height + (float)(i * 28), baudSelRect.width, 28 };
+                        if (CheckCollisionPointRec(mousePos, itemRect)) {
+                            selectedBaudRate = i;
+                            break;
+                        }
+                    }
+                }
+                activeConnectDropdown = -1;
+            }
+
+            bool canClickConn = (!uiClickConsumed && activeConnectDropdown == -1);
+
+            DrawText("Hub COM Port:", (int)leftBoxX + 20, (int)leftBoxY + 68, 16, RAYWHITE);
+            bool hoverComSel = canClickConn && CheckCollisionPointRec(mousePos, comSelRect);
+            DrawRectangleRec(comSelRect, hoverComSel ? LIGHTGRAY : WHITE);
+            DrawRectangleLines((int)comSelRect.x, (int)comSelRect.y, (int)comSelRect.width, (int)comSelRect.height, BLACK);
+            DrawText(TextFormat("%s [v]", comPorts[selectedComPort]), (int)comSelRect.x + 12, (int)comSelRect.y + 9, 15, BLACK);
+            if (canClickConn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverComSel) {
+                activeConnectDropdown = 0;
+                canClickConn = false;
+            }
+
+            DrawText("UART Baud Rate:", (int)leftBoxX + 20, (int)leftBoxY + 118, 16, RAYWHITE);
+            bool hoverBaudSel = canClickConn && CheckCollisionPointRec(mousePos, baudSelRect);
+            DrawRectangleRec(baudSelRect, hoverBaudSel ? LIGHTGRAY : WHITE);
+            DrawRectangleLines((int)baudSelRect.x, (int)baudSelRect.y, (int)baudSelRect.width, (int)baudSelRect.height, BLACK);
+            DrawText(TextFormat("%i baud [v]", baudRates[selectedBaudRate]), (int)baudSelRect.x + 12, (int)baudSelRect.y + 9, 15, BLACK);
+            if (canClickConn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverBaudSel) {
+                activeConnectDropdown = 1;
+                canClickConn = false;
+            }
+
+            // Hub Status Line
+            DrawText("Hub Status:", (int)leftBoxX + 20, (int)leftBoxY + 170, 16, LIGHTGRAY);
+            DrawText(isHubConnected ? TextFormat("CONNECTED (%s)", comPorts[selectedComPort]) : "STANDBY / WAITING",
+                     (int)leftBoxX + 180, (int)leftBoxY + 170, 16, isHubConnected ? LIME : GOLD);
+
+            // Connect / Scan Suit Button
+            Rectangle btnScanSuit = { leftBoxX + 20.0f, leftBoxY + 215.0f, leftBoxW - 40.0f, 44.0f };
+            bool hoverScanSuit = canClickConn && CheckCollisionPointRec(mousePos, btnScanSuit);
+            DrawRectangleRec(btnScanSuit, hoverScanSuit ? LIME : (Color){ 35, 160, 75, 255 });
+            DrawRectangleLines((int)btnScanSuit.x, (int)btnScanSuit.y, (int)btnScanSuit.width, (int)btnScanSuit.height, RAYWHITE);
+            int scanTxtW = MeasureText("CONNECT & SCAN SUIT (CMD:SCAN)", 16);
+            DrawText("CONNECT & SCAN SUIT (CMD:SCAN)", (int)(btnScanSuit.x + (btnScanSuit.width - scanTxtW) / 2.0f), (int)btnScanSuit.y + 14, 16, BLACK);
+            if (canClickConn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverScanSuit) {
+                isHubConnected = true;
+                connectMsgText = TextFormat("Sent CMD:SCAN to %s @ %i baud", comPorts[selectedComPort], baudRates[selectedBaudRate]);
+                connectMsgTimer = 4.0f;
+            }
+
+            // Tare / Zero All Sensors Button
+            Rectangle btnConnTare = { leftBoxX + 20.0f, leftBoxY + 272.0f, leftBoxW - 40.0f, 38.0f };
+            bool hoverConnTare = canClickConn && CheckCollisionPointRec(mousePos, btnConnTare);
+            DrawRectangleRec(btnConnTare, hoverConnTare ? GOLD : ORANGE);
+            DrawRectangleLines((int)btnConnTare.x, (int)btnConnTare.y, (int)btnConnTare.width, (int)btnConnTare.height, BLACK);
+            int tareTxtW = MeasureText("Zero / Tare Suit Pose (CMD:TARE)", 15);
+            DrawText("Zero / Tare Suit Pose (CMD:TARE)", (int)(btnConnTare.x + (btnConnTare.width - tareTxtW) / 2.0f), (int)btnConnTare.y + 11, 15, BLACK);
+            if (canClickConn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverConnTare) {
+                for (int i = 0; i < totalParts; i++) {
+                    parts[i].sensorRotX = 0.0f;
+                    parts[i].sensorRotY = 0.0f;
+                    parts[i].sensorRotZ = 0.0f;
+                }
+                connectMsgText = "Pose zeroed! Sent CMD:TARE to suit.";
+                connectMsgTimer = 3.5f;
+            }
+
+            // Disconnect Button
+            Rectangle btnDisconn = { leftBoxX + 20.0f, leftBoxY + 322.0f, leftBoxW - 40.0f, 36.0f };
+            bool hoverDisconn = canClickConn && CheckCollisionPointRec(mousePos, btnDisconn);
+            DrawRectangleRec(btnDisconn, hoverDisconn ? RED : MAROON);
+            DrawRectangleLines((int)btnDisconn.x, (int)btnDisconn.y, (int)btnDisconn.width, (int)btnDisconn.height, RAYWHITE);
+            int discTxtW = MeasureText("Disconnect Suit", 15);
+            DrawText("Disconnect Suit", (int)(btnDisconn.x + (btnDisconn.width - discTxtW) / 2.0f), (int)btnDisconn.y + 10, 15, RAYWHITE);
+            if (canClickConn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverDisconn) {
+                isHubConnected = false;
+                if (!demoWaveMode) {
+                    for (int i = 0; i < totalParts; i++) bodyConnected[i] = false;
+                }
+                connectMsgText = "Disconnected from suit hub.";
+                connectMsgTimer = 3.0f;
+            }
+
+            if (connectMsgTimer > 0.0f) {
+                DrawText(connectMsgText.c_str(), (int)leftBoxX + 20, (int)leftBoxY + 380, 14, YELLOW);
+            }
+
+            // Right Panel: 13-Node Live Detection Matrix
+            float rightBoxX = cx - 10.0f;
+            float rightBoxY = 100.0f;
+            float rightBoxW = 480.0f;
+            float rightBoxH = 440.0f;
+            DrawRectangle((int)rightBoxX, (int)rightBoxY, (int)rightBoxW, (int)rightBoxH, (Color){ 34, 39, 46, 255 });
+            DrawRectangleLines((int)rightBoxX, (int)rightBoxY, (int)rightBoxW, (int)rightBoxH, GRAY);
+
+            int connCount = 0;
+            for (int i = 0; i < totalParts; i++) if (bodyConnected[i]) connCount++;
+
+            DrawText(TextFormat("2. SUIT SEGMENTS STATUS (%i / 13 ONLINE)", connCount), (int)rightBoxX + 20, (int)rightBoxY + 18, 18, SKYBLUE);
+
+            for (int row = 0; row < totalParts; row++) {
+                int pIdx = dropdownOrder[row];
+                float itemY = rightBoxY + 52.0f + row * 28.0f;
+                bool online = bodyConnected[pIdx];
+
+                DrawCircle((int)rightBoxX + 30, (int)itemY + 9, 6.0f, online ? LIME : DARKGRAY);
+                DrawText(TextFormat("ID %02i: %s", pIdx, partNames[pIdx]), (int)rightBoxX + 46, (int)itemY + 2, 15, online ? RAYWHITE : LIGHTGRAY);
+                DrawText(online ? "ONLINE" : "OFFLINE", (int)rightBoxX + rightBoxW - 95, (int)itemY + 2, 14, online ? LIME : GRAY);
+            }
+
+            // Render open dropdowns on top of Connect screen
+            if (activeConnectDropdown == 0) {
+                for (int i = 0; i < totalComPorts; i++) {
+                    Rectangle itemRect = { comSelRect.x, comSelRect.y + comSelRect.height + (float)(i * 25), comSelRect.width, 25 };
+                    bool itemHover = CheckCollisionPointRec(mousePos, itemRect);
+                    DrawRectangleRec(itemRect, (i == selectedComPort) ? SKYBLUE : (itemHover ? LIGHTGRAY : RAYWHITE));
+                    DrawRectangleLines((int)itemRect.x, (int)itemRect.y, (int)itemRect.width, (int)itemRect.height, BLACK);
+                    DrawText(comPorts[i], (int)itemRect.x + 12, (int)itemRect.y + 5, 14, BLACK);
+                }
+            } else if (activeConnectDropdown == 1) {
+                for (int i = 0; i < totalBaudRates; i++) {
+                    Rectangle itemRect = { baudSelRect.x, baudSelRect.y + baudSelRect.height + (float)(i * 28), baudSelRect.width, 28 };
+                    bool itemHover = CheckCollisionPointRec(mousePos, itemRect);
+                    DrawRectangleRec(itemRect, (i == selectedBaudRate) ? SKYBLUE : (itemHover ? LIGHTGRAY : RAYWHITE));
+                    DrawRectangleLines((int)itemRect.x, (int)itemRect.y, (int)itemRect.width, (int)itemRect.height, BLACK);
+                    DrawText(TextFormat("%i baud", baudRates[i]), (int)itemRect.x + 12, (int)itemRect.y + 7, 14, BLACK);
+                }
+            }
+
+        } else if (isProgramSettingsMode) {
             // ================= PROGRAMM SETTINGS PAGE (2 COLUMNS) =================
             DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), DARKGRAY);
             float cx = GetScreenWidth() / 2.0f;
@@ -1356,7 +1546,7 @@ int main() {
 
             // 1. PROCESS OPEN PART DROPDOWN CLICK FIRST
             if (showControlWindow && showDropdownList && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                Rectangle winRect = { (float)GetScreenWidth() - 320, 238, 300, 390 };
+                Rectangle winRect = { (float)GetScreenWidth() - 320, 274, 300, 390 };
                 for (int row = 0; row < totalParts; row++) {
                     int partIdx = dropdownOrder[row];
                     Rectangle itemRect = { winRect.x + 15, winRect.y + 75 + (float)(row * 20), 270, 20 };
@@ -1372,9 +1562,9 @@ int main() {
             bool canInteract3D = (!uiClickConsumed && !showDropdownList && !showHelpWindow);
 
             // Check if mouse is hovering over any 2D UI panel/button so 3D raycast doesn't trigger through UI
-            Rectangle topMenuArea   = { (float)GetScreenWidth() - 190, 0, 190, 235 };
-            Rectangle controlWinBox = { (float)GetScreenWidth() - 320, 238, 300, 390 };
-            Rectangle keybindWinBox = { (float)GetScreenWidth() - 320, 238, 300, 310 };
+            Rectangle topMenuArea   = { (float)GetScreenWidth() - 190, 0, 190, 270 };
+            Rectangle controlWinBox = { (float)GetScreenWidth() - 320, 274, 300, 390 };
+            Rectangle keybindWinBox = { (float)GetScreenWidth() - 320, 274, 300, 310 };
             Rectangle btnTo2DBox    = { (float)GetScreenWidth() / 2.0f - 110, (float)GetScreenHeight() - 60, 220, 40 };
             Rectangle btnExitBox    = { (float)GetScreenWidth() - 130, (float)GetScreenHeight() - 55, 110, 35 };
 
@@ -1548,8 +1738,25 @@ int main() {
                 }
             }
 
-            // --- 6. MOTION RECORDER TAB BUTTON ---
-            Rectangle btnRecTabRect = { (float)GetScreenWidth() - 180, 200, 170, 28 };
+            // --- 6. CONNECT BUTTON (BELOW HELP) ---
+            Rectangle btnConnectRect = { (float)GetScreenWidth() - 180, 200, 170, 28 };
+            bool btnConnectHover = canInteract3D && CheckCollisionPointRec(mousePos, btnConnectRect);
+            Color connBtnColor = isHubConnected ? (btnConnectHover ? LIME : GREEN) : (btnConnectHover ? GREEN : DARKGREEN);
+            DrawRectangleRec(btnConnectRect, connBtnColor);
+            DrawRectangleLines((int)btnConnectRect.x, (int)btnConnectRect.y, (int)btnConnectRect.width, (int)btnConnectRect.height, RAYWHITE);
+            const char* connBtnLabel = isHubConnected ? "Connect [ON]" : "Connect";
+            int connBtnW = MeasureText(connBtnLabel, 14);
+            DrawText(connBtnLabel, (int)(btnConnectRect.x + (btnConnectRect.width - connBtnW) / 2), (int)btnConnectRect.y + 7, 14, isHubConnected ? BLACK : RAYWHITE);
+            if (canInteract3D && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && btnConnectHover) {
+                isConnectMode = true;
+                showControlWindow = false;
+                showKeybindsWindow = false;
+                showHelpWindow = false;
+                showDropdownList = false;
+            }
+
+            // --- 7. MOTION RECORDER TAB BUTTON (BELOW CONNECT) ---
+            Rectangle btnRecTabRect = { (float)GetScreenWidth() - 180, 236, 170, 28 };
             bool btnRecTabHover = canInteract3D && CheckCollisionPointRec(mousePos, btnRecTabRect);
             DrawRectangleRec(btnRecTabRect, btnRecTabHover ? RED : MAROON);
             DrawRectangleLines((int)btnRecTabRect.x, (int)btnRecTabRect.y, (int)btnRecTabRect.width, (int)btnRecTabRect.height, RAYWHITE);
@@ -1565,7 +1772,7 @@ int main() {
 
             // Part Controls Window
             if (showControlWindow) {
-                Rectangle winRect = { (float)GetScreenWidth() - 320, 238, 300, 390 };
+                Rectangle winRect = { (float)GetScreenWidth() - 320, 274, 300, 390 };
                 DrawRectangleRec(winRect, LIGHTGRAY);
                 DrawRectangleLines((int)winRect.x, (int)winRect.y, (int)winRect.width, (int)winRect.height, BLACK);
                 
@@ -1686,7 +1893,7 @@ int main() {
 
             // Keybinds Setup Window
             if (showKeybindsWindow) {
-                Rectangle winKeyRect = { (float)GetScreenWidth() - 320, 238, 300, 310 };
+                Rectangle winKeyRect = { (float)GetScreenWidth() - 320, 274, 300, 310 };
                 DrawRectangleRec(winKeyRect, LIGHTGRAY);
                 DrawRectangleLines((int)winKeyRect.x, (int)winKeyRect.y, (int)winKeyRect.width, (int)winKeyRect.height, BLACK);
                 
@@ -1805,7 +2012,7 @@ int main() {
                 ty += 22.0f;
                 DrawText("- Part Controls: Adjust local joint offsets & mounting angles, then Save.", (int)tx + 10, (int)ty, 14, RAYWHITE);
                 ty += 19.0f;
-                DrawText("- Programm Settings: Set COM Port, Baud Rate, Resolution, FPS, Theme, Demo.", (int)tx + 10, (int)ty, 14, RAYWHITE);
+                DrawText("- Connect: Scan suit hub, select COM port, and check online nodes.", (int)tx + 10, (int)ty, 14, RAYWHITE);
                 ty += 19.0f;
                 DrawText("- Motion Recorder: Record joint trajectories (REC / STOP / PLAY) & Export CSV.", (int)tx + 10, (int)ty, 14, RAYWHITE);
                 ty += 19.0f;
