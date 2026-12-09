@@ -10,3 +10,4 @@ for m in models:
         mesh = trimesh.load(path, force='mesh')
         mesh.export(path) # Rewrite with good
         print(f"[OK] {m} успішно виправлено!")
+    

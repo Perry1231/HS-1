@@ -354,7 +354,7 @@ int main() {
 
     // --- LOAD ALL 3D STL MODELS ---
     Model modelBicepsR   = LoadBinarySTL("Models/Biceps_2_0.stl");
-    Model modelBody      = LoadBinarySTL("Models/Body_2_0.stl");
+    Model modelBody      = LoadBinarySTL("Models/Body_2_1.stl");
     Model modelForearmR  = LoadBinarySTL("Models/Forearm_2_0.stl");
     Model modelHandR     = LoadBinarySTL("Models/Hand_2_0.stl");
     Model modelFootR     = LoadBinarySTL("Models/Leg_Foot_2_0.stl");
