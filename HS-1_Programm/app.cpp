@@ -200,31 +200,32 @@ Matrix GetPartWorldMatrix(int index, const PartTransform parts[], const int pare
     return MatrixMultiply(baseRot, GetPartJointMatrix(index, parts, parentIndex));
 }
 
-// Load smooth anti-aliased TrueType font (supports Latin + Cyrillic)
 Font LoadSmoothFont(int baseSize) {
     const char* fontPaths[] = {
         "Fonts/font.ttf",
-        "C:/Windows/Fonts/segoeui.ttf",
-        "C:/Windows/Fonts/arial.ttf",
-        "C:/Windows/Fonts/consola.ttf"
+        "C:/Windows/Fonts/tahoma.ttf",
+        "C:/Windows/Fonts/consola.ttf",
+        "C:/Windows/Fonts/segoeui.ttf"
     };
 
     for (const char* path : fontPaths) {
         if (FileExists(path)) {
             Font f = LoadFontEx(path, baseSize, nullptr, 400);
             if (f.texture.id != 0) {
-                SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
+                // POINT вимикає розмиття — кожен піксель літери буде максимально різким
+                SetTextureFilter(f.texture, TEXTURE_FILTER_POINT);
                 return f;
             }
         }
     }
 
     Font def = GetFontDefault();
-    SetTextureFilter(def.texture, TEXTURE_FILTER_BILINEAR);
+    SetTextureFilter(def.texture, TEXTURE_FILTER_POINT);
     return def;
 }
 
 int main() {
+    
     bool modelsDirFound = SetupPortableWorkingDirectory();
 
     // --- PART 1: SYSTEM & WINDOW SETTINGS ---
@@ -338,21 +339,20 @@ int main() {
         progIn.close();
     }
 
-    // Enable 4x MSAA anti-aliasing for smooth 3D edges and lines
+    
     SetConfigFlags(FLAG_MSAA_4X_HINT);
     InitWindow(resolutions[selectedResolution].width, resolutions[selectedResolution].height, "HS-1 Exoskeleton - Full Body Configurator");
     ApplyWindowResolution(resolutions[selectedResolution].width, resolutions[selectedResolution].height);
     SetTargetFPS(fpsOptions[selectedFps].value);
     SetExitKey(KEY_NULL);
 
-    // Load smooth vector UI font and redirect DrawText / MeasureText
-    Font uiFont = LoadSmoothFont(36);
+    Font uiFont = LoadSmoothFont(16);
     #define DrawText(text, x, y, fontSize, color) \
-        DrawTextEx(uiFont, (text), (Vector2){ (float)(x), (float)(y) }, (float)(fontSize), 1.0f, (color))
+        DrawTextEx(uiFont, (text), (Vector2){ roundf((float)(x)), roundf((float)(y)) }, (float)(fontSize), 1.0f, (color))
     #define MeasureText(text, fontSize) \
         ((int)MeasureTextEx(uiFont, (text), (float)(fontSize), 1.0f).x)
 
-    // --- LOAD ALL 3D STL MODELS ---
+
     Model modelBicepsR   = LoadBinarySTL("Models/Biceps_2_0.stl");
     Model modelBody      = LoadBinarySTL("Models/Body_2_1.stl");
     Model modelForearmR  = LoadBinarySTL("Models/Forearm_2_0.stl");
