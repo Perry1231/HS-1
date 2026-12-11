@@ -462,6 +462,7 @@ int main() {
     bool isProgramSettingsMode = false;
     bool isRecorderMode = false;
     bool isConnectMode = false;
+    bool isJointActivityMode = false;
     bool shouldExitApp = false;
 
     float statusMsgTimer = 0.0f;
@@ -472,6 +473,12 @@ int main() {
     int activeConnectDropdown = -1;
     float connectMsgTimer = 0.0f;
     std::string connectMsgText = "";
+
+    // Joint Activity Monitor tracking arrays
+    Vector3 prevSensorAngles[13] = { 0 };
+    float jointActivityLevel[13] = { 0.0f }; // 0.0 = idle, 1.0 = active movement
+    float minPitchSeen[13] = { 0.0f };
+    float maxPitchSeen[13] = { 0.0f };
     
     // Motion Recorder state
     std::vector<MotionFrame> recordedFrames;
@@ -586,6 +593,25 @@ int main() {
             telemetryFrameArrived = true;
         }
 
+        // Update Joint Activity & Min/Max Peak Trackers
+        for (int i = 0; i < totalParts; i++) {
+            float dPitch = fabsf(parts[i].sensorRotX - prevSensorAngles[i].x);
+            float dYaw   = fabsf(parts[i].sensorRotY - prevSensorAngles[i].y);
+            float dRoll  = fabsf(parts[i].sensorRotZ - prevSensorAngles[i].z);
+            float deltaSum = dPitch + dYaw + dRoll;
+
+            if (deltaSum > 0.05f) {
+                jointActivityLevel[i] = Clamp(jointActivityLevel[i] + deltaSum * 0.18f, 0.0f, 1.0f);
+            } else {
+                jointActivityLevel[i] = Clamp(jointActivityLevel[i] - dt * 1.8f, 0.0f, 1.0f);
+            }
+
+            prevSensorAngles[i] = (Vector3){ parts[i].sensorRotX, parts[i].sensorRotY, parts[i].sensorRotZ };
+
+            if (parts[i].sensorRotX < minPitchSeen[i]) minPitchSeen[i] = parts[i].sensorRotX;
+            if (parts[i].sensorRotX > maxPitchSeen[i]) maxPitchSeen[i] = parts[i].sensorRotX;
+        }
+
         // Update Telemetry Hz & Latency metrics
         if (telemetryFrameArrived) {
             double now = GetTime();
@@ -621,7 +647,7 @@ int main() {
         }
 
         // Toggle Help overlay with F1
-        if (!isProgramSettingsMode && !isRecorderMode && !isConnectMode && IsKeyPressed(KEY_F1)) {
+        if (!isProgramSettingsMode && !isRecorderMode && !isConnectMode && !isJointActivityMode && IsKeyPressed(KEY_F1)) {
             showHelpWindow = !showHelpWindow;
             if (showHelpWindow) {
                 showControlWindow = false;
@@ -658,7 +684,7 @@ int main() {
         }
 
         // Camera movement logic (works in 3D mode & Recorder 3D preview)
-        if (!is2DMode && !isProgramSettingsMode && !isConnectMode && !showControlWindow && !showKeybindsWindow && !showHelpWindow && waitingForKeyIndex == -1) {
+        if (!is2DMode && !isProgramSettingsMode && !isConnectMode && !isJointActivityMode && !showControlWindow && !showKeybindsWindow && !showHelpWindow && waitingForKeyIndex == -1) {
             float camSpeed = camSpeedOptions[selectedCamSpeed].value;
             Vector3 forward = { camera.target.x - camera.position.x, 0.0f, camera.target.z - camera.position.z };
             float forwardLen = sqrtf(forward.x * forward.x + forward.z * forward.z);
@@ -674,16 +700,16 @@ int main() {
             if (IsKeyDown(keyUpCam))   { camera.position.y += camSpeed; camera.target.y += camSpeed; }
         }
 
-        if (!is2DMode && !isProgramSettingsMode && !isConnectMode && !showHelpWindow && IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
+        if (!is2DMode && !isProgramSettingsMode && !isConnectMode && !isJointActivityMode && !showHelpWindow && IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
             UpdateCamera(&camera, CAMERA_FREE);
         }
 
-        if (!isProgramSettingsMode && !isConnectMode && !showHelpWindow && IsKeyPressed(KEY_R)) {
+        if (!isProgramSettingsMode && !isConnectMode && !isJointActivityMode && !showHelpWindow && IsKeyPressed(KEY_R)) {
             camera.position = (Vector3){ 0.0f, 30.0f, 150.0f };
             camera.target = (Vector3){ 0.0f, 20.0f, 0.0f };
         }
 
-        if (!is2DMode && !isProgramSettingsMode && !isRecorderMode && !isConnectMode && !showHelpWindow && selectedPart != -1) {
+        if (!is2DMode && !isProgramSettingsMode && !isRecorderMode && !isConnectMode && !isJointActivityMode && !showHelpWindow && selectedPart != -1) {
             if (IsKeyDown(KEY_KP_ADD) || IsKeyDown(KEY_EQUAL))      parts[selectedPart].scale += 0.001f;
             if (IsKeyDown(KEY_KP_SUBTRACT) || IsKeyDown(KEY_MINUS)) parts[selectedPart].scale -= 0.001f;
         }
@@ -691,7 +717,125 @@ int main() {
         BeginDrawing();
         ClearBackground(themes[selectedTheme].bgColor);
 
-        if (isConnectMode) {
+        if (isJointActivityMode) {
+            // ================= JOINT ACTIVITY & TELEMETRY MONITOR PAGE =================
+            int screenW = GetScreenWidth();
+            int screenH = GetScreenHeight();
+            DrawRectangle(0, 0, screenW, screenH, (Color){ 22, 26, 32, 255 });
+
+            // Top-Left Arrow Back Button
+            Rectangle btnActBack = { 24.0f, 20.0f, 125.0f, 38.0f };
+            bool hoverActBack = CheckCollisionPointRec(mousePos, btnActBack);
+            DrawRectangleRec(btnActBack, hoverActBack ? ORANGE : GRAY);
+            DrawRectangleLines((int)btnActBack.x, (int)btnActBack.y, (int)btnActBack.width, (int)btnActBack.height, RAYWHITE);
+            int actBackW = MeasureText("<- Back", 17);
+            DrawText("<- Back", (int)(btnActBack.x + (btnActBack.width - actBackW) / 2.0f), (int)btnActBack.y + 10, 17, BLACK);
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverActBack) {
+                isJointActivityMode = false;
+            }
+
+            // Title & Summary Metrics
+            const char* actTitle = "HS-1 JOINT ACTIVITY & KINEMATIC TELEMETRY";
+            int actTitleW = MeasureText(actTitle, 25);
+            DrawText(actTitle, (screenW - actTitleW) / 2, 24, 25, RAYWHITE);
+
+            int movingCount = 0;
+            for (int i = 0; i < totalParts; i++) {
+                if (bodyConnected[i] && jointActivityLevel[i] > 0.12f) movingCount++;
+            }
+
+            DrawText(TextFormat("Rate: %.0f Hz | Active Moving Joints: %i / 13", measuredTelemetryHz, movingCount),
+                     screenW - 410, 29, 15, SKYBLUE);
+
+            // Reset Min/Max Peaks Button
+            Rectangle btnResetPeaks = { (float)screenW - 185.0f, 52.0f, 160.0f, 28.0f };
+            bool hoverResetPeaks = CheckCollisionPointRec(mousePos, btnResetPeaks);
+            DrawRectangleRec(btnResetPeaks, hoverResetPeaks ? GOLD : ORANGE);
+            DrawRectangleLines((int)btnResetPeaks.x, (int)btnResetPeaks.y, (int)btnResetPeaks.width, (int)btnResetPeaks.height, BLACK);
+            int rstPkW = MeasureText("Reset Min/Max", 14);
+            DrawText("Reset Min/Max", (int)(btnResetPeaks.x + (btnResetPeaks.width - rstPkW) / 2.0f), (int)btnResetPeaks.y + 7, 14, BLACK);
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverResetPeaks) {
+                for (int i = 0; i < totalParts; i++) {
+                    minPitchSeen[i] = parts[i].sensorRotX;
+                    maxPitchSeen[i] = parts[i].sensorRotX;
+                }
+            }
+
+            DrawLine(24, 88, screenW - 24, 88, SKYBLUE);
+
+            // Table Header
+            float tableX = 34.0f;
+            float tableW = (float)screenW - 68.0f;
+            float headerY = 98.0f;
+            DrawRectangle((int)tableX, (int)headerY, (int)tableW, 30, (Color){ 36, 43, 54, 255 });
+            DrawText("STATE",            (int)tableX + 14,  (int)headerY + 8, 14, SKYBLUE);
+            DrawText("JOINT / SEGMENT",  (int)tableX + 105, (int)headerY + 8, 14, SKYBLUE);
+            DrawText("PITCH (X)",        (int)tableX + 295, (int)headerY + 8, 14, SKYBLUE);
+            DrawText("YAW (Y)",          (int)tableX + 395, (int)headerY + 8, 14, SKYBLUE);
+            DrawText("ROLL (Z)",         (int)tableX + 490, (int)headerY + 8, 14, SKYBLUE);
+            DrawText("PITCH FLEX BAR (-180 deg ... 0 ... +180 deg)", (int)tableX + 590, (int)headerY + 8, 14, SKYBLUE);
+            DrawText("MIN / MAX PITCH",  (int)tableX + (int)tableW - 155, (int)headerY + 8, 14, SKYBLUE);
+
+            // Rows for all 13 joints
+            for (int row = 0; row < totalParts; row++) {
+                int idx = dropdownOrder[row];
+                float ry = headerY + 34.0f + row * 40.0f;
+                bool online = bodyConnected[idx];
+                bool moving = online && (jointActivityLevel[idx] > 0.12f);
+
+                Color rowBg = (row % 2 == 0) ? (Color){ 28, 33, 41, 255 } : (Color){ 33, 39, 48, 255 };
+                DrawRectangle((int)tableX, (int)ry, (int)tableW, 36, rowBg);
+                DrawRectangleLines((int)tableX, (int)ry, (int)tableW, 36, (Color){ 48, 56, 68, 255 });
+
+                // Status badge
+                Color stateCol = !online ? GRAY : (moving ? LIME : GOLD);
+                const char* stateTxt = !online ? "OFFLINE" : (moving ? "MOVING" : "IDLE");
+                DrawCircle((int)tableX + 20, (int)ry + 18, 6.0f, stateCol);
+                DrawText(stateTxt, (int)tableX + 33, (int)ry + 11, 13, stateCol);
+
+                // Segment Name
+                DrawText(partNames[idx], (int)tableX + 105, (int)ry + 10, 15, online ? RAYWHITE : LIGHTGRAY);
+
+                // Angles (highlight red if exceeding +-135 deg safety threshold)
+                float pAng = parts[idx].sensorRotX;
+                float yAng = parts[idx].sensorRotY;
+                float rAng = parts[idx].sensorRotZ;
+
+                Color pCol = (fabsf(pAng) > 135.0f) ? RED : (online ? RAYWHITE : GRAY);
+                Color yCol = (fabsf(yAng) > 135.0f) ? RED : (online ? RAYWHITE : GRAY);
+                Color rCol = (fabsf(rAng) > 135.0f) ? RED : (online ? RAYWHITE : GRAY);
+
+                DrawText(TextFormat("%+6.1f deg", pAng), (int)tableX + 295, (int)ry + 10, 14, pCol);
+                DrawText(TextFormat("%+6.1f deg", yAng), (int)tableX + 395, (int)ry + 10, 14, yCol);
+                DrawText(TextFormat("%+6.1f deg", rAng), (int)tableX + 490, (int)ry + 10, 14, rCol);
+
+                // Visual Pitch Flex Bar
+                float barX = tableX + 590.0f;
+                float barW = tableW - 765.0f;
+                if (barW < 120.0f) barW = 120.0f;
+                float barY = ry + 10.0f;
+                float barH = 16.0f;
+
+                DrawRectangle((int)barX, (int)barY, (int)barW, (int)barH, (Color){ 18, 22, 27, 255 });
+                DrawRectangleLines((int)barX, (int)barY, (int)barW, (int)barH, GRAY);
+
+                float centerX = barX + barW * 0.5f;
+                float norm = Clamp(pAng / 180.0f, -1.0f, 1.0f);
+                if (norm >= 0.0f) {
+                    DrawRectangle((int)centerX, (int)barY + 2, (int)(norm * (barW * 0.5f)), (int)barH - 4, moving ? LIME : SKYBLUE);
+                } else {
+                    float wFill = -norm * (barW * 0.5f);
+                    DrawRectangle((int)(centerX - wFill), (int)barY + 2, (int)wFill, (int)barH - 4, moving ? LIME : ORANGE);
+                }
+                // Center zero tick
+                DrawLine((int)centerX, (int)barY, (int)centerX, (int)(barY + barH), RAYWHITE);
+
+                // Min / Max Pitch Range
+                DrawText(TextFormat("%+.0f / %+.0f", minPitchSeen[idx], maxPitchSeen[idx]),
+                         (int)tableX + (int)tableW - 155, (int)ry + 10, 14, LIGHTGRAY);
+            }
+
+        } else if (isConnectMode) {
             // ================= SUIT CONNECTION & HUB SCAN PAGE =================
             int screenW = GetScreenWidth();
             int screenH = GetScreenHeight();
@@ -1546,7 +1690,7 @@ int main() {
 
             // 1. PROCESS OPEN PART DROPDOWN CLICK FIRST
             if (showControlWindow && showDropdownList && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                Rectangle winRect = { (float)GetScreenWidth() - 320, 274, 300, 390 };
+                Rectangle winRect = { (float)GetScreenWidth() - 320, 310, 300, 390 };
                 for (int row = 0; row < totalParts; row++) {
                     int partIdx = dropdownOrder[row];
                     Rectangle itemRect = { winRect.x + 15, winRect.y + 75 + (float)(row * 20), 270, 20 };
@@ -1562,9 +1706,9 @@ int main() {
             bool canInteract3D = (!uiClickConsumed && !showDropdownList && !showHelpWindow);
 
             // Check if mouse is hovering over any 2D UI panel/button so 3D raycast doesn't trigger through UI
-            Rectangle topMenuArea   = { (float)GetScreenWidth() - 190, 0, 190, 270 };
-            Rectangle controlWinBox = { (float)GetScreenWidth() - 320, 274, 300, 390 };
-            Rectangle keybindWinBox = { (float)GetScreenWidth() - 320, 274, 300, 310 };
+            Rectangle topMenuArea   = { (float)GetScreenWidth() - 190, 0, 190, 306 };
+            Rectangle controlWinBox = { (float)GetScreenWidth() - 320, 310, 300, 390 };
+            Rectangle keybindWinBox = { (float)GetScreenWidth() - 320, 310, 300, 310 };
             Rectangle btnTo2DBox    = { (float)GetScreenWidth() / 2.0f - 110, (float)GetScreenHeight() - 60, 220, 40 };
             Rectangle btnExitBox    = { (float)GetScreenWidth() - 130, (float)GetScreenHeight() - 55, 110, 35 };
 
@@ -1770,9 +1914,24 @@ int main() {
                 showDropdownList = false;
             }
 
+            // --- 8. JOINT ACTIVITY MONITOR BUTTON (BELOW MOTION RECORDER) ---
+            Rectangle btnJointActRect = { (float)GetScreenWidth() - 180, 272, 170, 28 };
+            bool btnJointActHover = canInteract3D && CheckCollisionPointRec(mousePos, btnJointActRect);
+            DrawRectangleRec(btnJointActRect, btnJointActHover ? SKYBLUE : (Color){ 35, 115, 155, 255 });
+            DrawRectangleLines((int)btnJointActRect.x, (int)btnJointActRect.y, (int)btnJointActRect.width, (int)btnJointActRect.height, RAYWHITE);
+            int jaW = MeasureText("Joint Activity", 14);
+            DrawText("Joint Activity", (int)(btnJointActRect.x + (btnJointActRect.width - jaW) / 2), (int)btnJointActRect.y + 7, 14, btnJointActHover ? BLACK : RAYWHITE);
+            if (canInteract3D && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && btnJointActHover) {
+                isJointActivityMode = true;
+                showControlWindow = false;
+                showKeybindsWindow = false;
+                showHelpWindow = false;
+                showDropdownList = false;
+            }
+
             // Part Controls Window
             if (showControlWindow) {
-                Rectangle winRect = { (float)GetScreenWidth() - 320, 274, 300, 390 };
+                Rectangle winRect = { (float)GetScreenWidth() - 320, 310, 300, 390 };
                 DrawRectangleRec(winRect, LIGHTGRAY);
                 DrawRectangleLines((int)winRect.x, (int)winRect.y, (int)winRect.width, (int)winRect.height, BLACK);
                 
@@ -1893,7 +2052,7 @@ int main() {
 
             // Keybinds Setup Window
             if (showKeybindsWindow) {
-                Rectangle winKeyRect = { (float)GetScreenWidth() - 320, 274, 300, 310 };
+                Rectangle winKeyRect = { (float)GetScreenWidth() - 320, 310, 300, 310 };
                 DrawRectangleRec(winKeyRect, LIGHTGRAY);
                 DrawRectangleLines((int)winKeyRect.x, (int)winKeyRect.y, (int)winKeyRect.width, (int)winKeyRect.height, BLACK);
                 
@@ -1960,7 +2119,7 @@ int main() {
                 DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), (Color){ 0, 0, 0, 150 });
 
                 float modalW = 760.0f;
-                float modalH = 520.0f;
+                float modalH = 540.0f;
                 float modalX = (GetScreenWidth() - modalW) / 2.0f;
                 float modalY = (GetScreenHeight() - modalH) / 2.0f;
 
@@ -2016,7 +2175,7 @@ int main() {
                 ty += 19.0f;
                 DrawText("- Motion Recorder: Record joint trajectories (REC / STOP / PLAY) & Export CSV.", (int)tx + 10, (int)ty, 14, RAYWHITE);
                 ty += 19.0f;
-                DrawText("- Open 2D Body Map: View connection status (Green = Online, White = Offline).", (int)tx + 10, (int)ty, 14, RAYWHITE);
+                DrawText("- Joint Activity: Monitor live Pitch/Yaw/Roll angles, flex bars & Min/Max peaks.", (int)tx + 10, (int)ty, 14, RAYWHITE);
 
                 Rectangle btnGotIt = { modalX + (modalW - 160.0f) / 2.0f, modalY + modalH - 46.0f, 160.0f, 32.0f };
                 bool gotItHover = CheckCollisionPointRec(mousePos, btnGotIt);
