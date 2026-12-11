@@ -474,7 +474,13 @@ int main() {
     float connectMsgTimer = 0.0f;
     std::string connectMsgText = "";
 
-    // Joint Activity Monitor tracking arrays
+    // Joint Activity Monitor & Live Graph state
+    const int GRAPH_HISTORY_LEN = 240;
+    std::vector<Vector3> jointAngleHistory[13];
+    for (int i = 0; i < totalParts; i++) {
+        jointAngleHistory[i].resize(GRAPH_HISTORY_LEN, (Vector3){ 0.0f, 0.0f, 0.0f });
+    }
+    int selectedGraphPart = 0; // Default: Right Biceps
     Vector3 prevSensorAngles[13] = { 0 };
     float jointActivityLevel[13] = { 0.0f }; // 0.0 = idle, 1.0 = active movement
     float minPitchSeen[13] = { 0.0f };
@@ -593,7 +599,7 @@ int main() {
             telemetryFrameArrived = true;
         }
 
-        // Update Joint Activity & Min/Max Peak Trackers
+        // Update Joint Activity, Min/Max Peak Trackers & Rolling Graph History
         for (int i = 0; i < totalParts; i++) {
             float dPitch = fabsf(parts[i].sensorRotX - prevSensorAngles[i].x);
             float dYaw   = fabsf(parts[i].sensorRotY - prevSensorAngles[i].y);
@@ -606,7 +612,12 @@ int main() {
                 jointActivityLevel[i] = Clamp(jointActivityLevel[i] - dt * 1.8f, 0.0f, 1.0f);
             }
 
-            prevSensorAngles[i] = (Vector3){ parts[i].sensorRotX, parts[i].sensorRotY, parts[i].sensorRotZ };
+            Vector3 curAngles = (Vector3){ parts[i].sensorRotX, parts[i].sensorRotY, parts[i].sensorRotZ };
+            prevSensorAngles[i] = curAngles;
+
+            // Shift rolling buffer for live oscilloscope graph
+            jointAngleHistory[i].erase(jointAngleHistory[i].begin());
+            jointAngleHistory[i].push_back(curAngles);
 
             if (parts[i].sensorRotX < minPitchSeen[i]) minPitchSeen[i] = parts[i].sensorRotX;
             if (parts[i].sensorRotX > maxPitchSeen[i]) maxPitchSeen[i] = parts[i].sensorRotX;
@@ -718,42 +729,53 @@ int main() {
         ClearBackground(themes[selectedTheme].bgColor);
 
         if (isJointActivityMode) {
-            // ================= JOINT ACTIVITY & TELEMETRY MONITOR PAGE =================
+            // ================= JOINT ACTIVITY & LIVE OSCILLOSCOPE GRAPH PAGE =================
             int screenW = GetScreenWidth();
             int screenH = GetScreenHeight();
             DrawRectangle(0, 0, screenW, screenH, (Color){ 22, 26, 32, 255 });
 
             // Top-Left Arrow Back Button
-            Rectangle btnActBack = { 24.0f, 20.0f, 125.0f, 38.0f };
+            Rectangle btnActBack = { 24.0f, 18.0f, 120.0f, 36.0f };
             bool hoverActBack = CheckCollisionPointRec(mousePos, btnActBack);
             DrawRectangleRec(btnActBack, hoverActBack ? ORANGE : GRAY);
             DrawRectangleLines((int)btnActBack.x, (int)btnActBack.y, (int)btnActBack.width, (int)btnActBack.height, RAYWHITE);
-            int actBackW = MeasureText("<- Back", 17);
-            DrawText("<- Back", (int)(btnActBack.x + (btnActBack.width - actBackW) / 2.0f), (int)btnActBack.y + 10, 17, BLACK);
+            int actBackW = MeasureText("<- Back", 16);
+            DrawText("<- Back", (int)(btnActBack.x + (btnActBack.width - actBackW) / 2.0f), (int)btnActBack.y + 10, 16, BLACK);
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverActBack) {
                 isJointActivityMode = false;
             }
 
             // Title & Summary Metrics
-            const char* actTitle = "HS-1 JOINT ACTIVITY & KINEMATIC TELEMETRY";
-            int actTitleW = MeasureText(actTitle, 25);
-            DrawText(actTitle, (screenW - actTitleW) / 2, 24, 25, RAYWHITE);
+            const char* actTitle = "HS-1 JOINT ACTIVITY & LIVE OSCILLOSCOPE";
+            int actTitleW = MeasureText(actTitle, 24);
+            DrawText(actTitle, (screenW - actTitleW) / 2, 22, 24, RAYWHITE);
 
             int movingCount = 0;
             for (int i = 0; i < totalParts; i++) {
                 if (bodyConnected[i] && jointActivityLevel[i] > 0.12f) movingCount++;
             }
+            DrawText(TextFormat("Rate: %.0f Hz | Moving: %i/13", measuredTelemetryHz, movingCount),
+                     screenW - 260, 27, 15, SKYBLUE);
 
-            DrawText(TextFormat("Rate: %.0f Hz | Active Moving Joints: %i / 13", measuredTelemetryHz, movingCount),
-                     screenW - 410, 29, 15, SKYBLUE);
+            DrawLine(24, 66, screenW - 24, 66, SKYBLUE);
 
-            // Reset Min/Max Peaks Button
-            Rectangle btnResetPeaks = { (float)screenW - 185.0f, 52.0f, 160.0f, 28.0f };
+            // --- LEFT PANEL: CLICKABLE JOINT LIST (SELECT PART TO PLOT) ---
+            float leftX = 24.0f;
+            float leftY = 78.0f;
+            float leftW = 470.0f;
+            float leftH = (float)screenH - 96.0f;
+            DrawRectangle((int)leftX, (int)leftY, (int)leftW, (int)leftH, (Color){ 28, 33, 41, 255 });
+            DrawRectangleLines((int)leftX, (int)leftY, (int)leftW, (int)leftH, GRAY);
+
+            DrawText("1. CLICK A JOINT TO PLOT ON GRAPH", (int)leftX + 14, (int)leftY + 10, 15, SKYBLUE);
+
+            // Reset Min/Max Peaks Button inside Left Header
+            Rectangle btnResetPeaks = { leftX + leftW - 132.0f, leftY + 6.0f, 120.0f, 24.0f };
             bool hoverResetPeaks = CheckCollisionPointRec(mousePos, btnResetPeaks);
             DrawRectangleRec(btnResetPeaks, hoverResetPeaks ? GOLD : ORANGE);
             DrawRectangleLines((int)btnResetPeaks.x, (int)btnResetPeaks.y, (int)btnResetPeaks.width, (int)btnResetPeaks.height, BLACK);
-            int rstPkW = MeasureText("Reset Min/Max", 14);
-            DrawText("Reset Min/Max", (int)(btnResetPeaks.x + (btnResetPeaks.width - rstPkW) / 2.0f), (int)btnResetPeaks.y + 7, 14, BLACK);
+            int rstPkW = MeasureText("Reset Peaks", 12);
+            DrawText("Reset Peaks", (int)(btnResetPeaks.x + (btnResetPeaks.width - rstPkW) / 2.0f), (int)btnResetPeaks.y + 6, 12, BLACK);
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverResetPeaks) {
                 for (int i = 0; i < totalParts; i++) {
                     minPitchSeen[i] = parts[i].sensorRotX;
@@ -761,79 +783,144 @@ int main() {
                 }
             }
 
-            DrawLine(24, 88, screenW - 24, 88, SKYBLUE);
+            float rowStartY = leftY + 38.0f;
+            float rowH = (leftH - 46.0f) / 13.0f;
+            if (rowH > 42.0f) rowH = 42.0f;
 
-            // Table Header
-            float tableX = 34.0f;
-            float tableW = (float)screenW - 68.0f;
-            float headerY = 98.0f;
-            DrawRectangle((int)tableX, (int)headerY, (int)tableW, 30, (Color){ 36, 43, 54, 255 });
-            DrawText("STATE",            (int)tableX + 14,  (int)headerY + 8, 14, SKYBLUE);
-            DrawText("JOINT / SEGMENT",  (int)tableX + 105, (int)headerY + 8, 14, SKYBLUE);
-            DrawText("PITCH (X)",        (int)tableX + 295, (int)headerY + 8, 14, SKYBLUE);
-            DrawText("YAW (Y)",          (int)tableX + 395, (int)headerY + 8, 14, SKYBLUE);
-            DrawText("ROLL (Z)",         (int)tableX + 490, (int)headerY + 8, 14, SKYBLUE);
-            DrawText("PITCH FLEX BAR (-180 deg ... 0 ... +180 deg)", (int)tableX + 590, (int)headerY + 8, 14, SKYBLUE);
-            DrawText("MIN / MAX PITCH",  (int)tableX + (int)tableW - 155, (int)headerY + 8, 14, SKYBLUE);
-
-            // Rows for all 13 joints
             for (int row = 0; row < totalParts; row++) {
                 int idx = dropdownOrder[row];
-                float ry = headerY + 34.0f + row * 40.0f;
+                float ry = rowStartY + row * rowH;
+                Rectangle rowRect = { leftX + 8.0f, ry, leftW - 16.0f, rowH - 3.0f };
+
+                bool isGraphSelected = (selectedGraphPart == idx);
+                bool rowHover = CheckCollisionPointRec(mousePos, rowRect);
+
+                if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && rowHover) {
+                    selectedGraphPart = idx;
+                }
+
                 bool online = bodyConnected[idx];
                 bool moving = online && (jointActivityLevel[idx] > 0.12f);
 
-                Color rowBg = (row % 2 == 0) ? (Color){ 28, 33, 41, 255 } : (Color){ 33, 39, 48, 255 };
-                DrawRectangle((int)tableX, (int)ry, (int)tableW, 36, rowBg);
-                DrawRectangleLines((int)tableX, (int)ry, (int)tableW, 36, (Color){ 48, 56, 68, 255 });
+                Color rowBg = isGraphSelected
+                    ? (Color){ 32, 78, 125, 255 }
+                    : (rowHover ? (Color){ 42, 49, 60, 255 } : (Color){ 34, 40, 49, 255 });
+                DrawRectangleRec(rowRect, rowBg);
+                DrawRectangleLines((int)rowRect.x, (int)rowRect.y, (int)rowRect.width, (int)rowRect.height,
+                                   isGraphSelected ? SKYBLUE : (Color){ 52, 60, 72, 255 });
 
-                // Status badge
                 Color stateCol = !online ? GRAY : (moving ? LIME : GOLD);
-                const char* stateTxt = !online ? "OFFLINE" : (moving ? "MOVING" : "IDLE");
-                DrawCircle((int)tableX + 20, (int)ry + 18, 6.0f, stateCol);
-                DrawText(stateTxt, (int)tableX + 33, (int)ry + 11, 13, stateCol);
+                DrawCircle((int)rowRect.x + 14, (int)(ry + (rowH - 3.0f) * 0.5f), 5.0f, stateCol);
 
-                // Segment Name
-                DrawText(partNames[idx], (int)tableX + 105, (int)ry + 10, 15, online ? RAYWHITE : LIGHTGRAY);
+                DrawText(partNames[idx], (int)rowRect.x + 28, (int)(ry + (rowH - 18.0f) * 0.5f), 14,
+                         isGraphSelected ? WHITE : (online ? RAYWHITE : LIGHTGRAY));
 
-                // Angles (highlight red if exceeding +-135 deg safety threshold)
-                float pAng = parts[idx].sensorRotX;
-                float yAng = parts[idx].sensorRotY;
-                float rAng = parts[idx].sensorRotZ;
+                // Live Pitch value & Min/Max
+                DrawText(TextFormat("P:%+5.1f", parts[idx].sensorRotX),
+                         (int)rowRect.x + 215, (int)(ry + (rowH - 16.0f) * 0.5f), 13,
+                         (fabsf(parts[idx].sensorRotX) > 135.0f) ? RED : SKYBLUE);
 
-                Color pCol = (fabsf(pAng) > 135.0f) ? RED : (online ? RAYWHITE : GRAY);
-                Color yCol = (fabsf(yAng) > 135.0f) ? RED : (online ? RAYWHITE : GRAY);
-                Color rCol = (fabsf(rAng) > 135.0f) ? RED : (online ? RAYWHITE : GRAY);
+                DrawText(TextFormat("[%+.0f..%+.0f]", minPitchSeen[idx], maxPitchSeen[idx]),
+                         (int)rowRect.x + 305, (int)(ry + (rowH - 16.0f) * 0.5f), 12, LIGHTGRAY);
 
-                DrawText(TextFormat("%+6.1f deg", pAng), (int)tableX + 295, (int)ry + 10, 14, pCol);
-                DrawText(TextFormat("%+6.1f deg", yAng), (int)tableX + 395, (int)ry + 10, 14, yCol);
-                DrawText(TextFormat("%+6.1f deg", rAng), (int)tableX + 490, (int)ry + 10, 14, rCol);
-
-                // Visual Pitch Flex Bar
-                float barX = tableX + 590.0f;
-                float barW = tableW - 765.0f;
-                if (barW < 120.0f) barW = 120.0f;
-                float barY = ry + 10.0f;
-                float barH = 16.0f;
-
-                DrawRectangle((int)barX, (int)barY, (int)barW, (int)barH, (Color){ 18, 22, 27, 255 });
-                DrawRectangleLines((int)barX, (int)barY, (int)barW, (int)barH, GRAY);
-
-                float centerX = barX + barW * 0.5f;
-                float norm = Clamp(pAng / 180.0f, -1.0f, 1.0f);
-                if (norm >= 0.0f) {
-                    DrawRectangle((int)centerX, (int)barY + 2, (int)(norm * (barW * 0.5f)), (int)barH - 4, moving ? LIME : SKYBLUE);
-                } else {
-                    float wFill = -norm * (barW * 0.5f);
-                    DrawRectangle((int)(centerX - wFill), (int)barY + 2, (int)wFill, (int)barH - 4, moving ? LIME : ORANGE);
+                if (isGraphSelected) {
+                    DrawText(">>", (int)rowRect.x + (int)rowRect.width - 24, (int)(ry + (rowH - 16.0f) * 0.5f), 14, LIME);
                 }
-                // Center zero tick
-                DrawLine((int)centerX, (int)barY, (int)centerX, (int)(barY + barH), RAYWHITE);
-
-                // Min / Max Pitch Range
-                DrawText(TextFormat("%+.0f / %+.0f", minPitchSeen[idx], maxPitchSeen[idx]),
-                         (int)tableX + (int)tableW - 155, (int)ry + 10, 14, LIGHTGRAY);
             }
+
+            // --- RIGHT PANEL: REAL-TIME 3-AXIS GRAPH FOR SELECTED PART ---
+            float rightX = leftX + leftW + 16.0f;
+            float rightY = leftY;
+            float rightW = (float)screenW - rightX - 24.0f;
+            float rightH = leftH;
+            DrawRectangle((int)rightX, (int)rightY, (int)rightW, (int)rightH, (Color){ 28, 33, 41, 255 });
+            DrawRectangleLines((int)rightX, (int)rightY, (int)rightW, (int)rightH, GRAY);
+
+            // Selected Joint Header & Clear Graph Button
+            DrawText(TextFormat("2. LIVE GRAPH: %s", partNames[selectedGraphPart]),
+                     (int)rightX + 18, (int)rightY + 12, 18, GOLD);
+
+            Rectangle btnClearGraph = { rightX + rightW - 135.0f, rightY + 10.0f, 118.0f, 28.0f };
+            bool hoverClearGraph = CheckCollisionPointRec(mousePos, btnClearGraph);
+            DrawRectangleRec(btnClearGraph, hoverClearGraph ? RED : MAROON);
+            DrawRectangleLines((int)btnClearGraph.x, (int)btnClearGraph.y, (int)btnClearGraph.width, (int)btnClearGraph.height, RAYWHITE);
+            int clrGrW = MeasureText("Clear Graph", 13);
+            DrawText("Clear Graph", (int)(btnClearGraph.x + (btnClearGraph.width - clrGrW) / 2.0f), (int)btnClearGraph.y + 7, 13, RAYWHITE);
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverClearGraph) {
+                for (int k = 0; k < GRAPH_HISTORY_LEN; k++) {
+                    jointAngleHistory[selectedGraphPart][k] = (Vector3){
+                        parts[selectedGraphPart].sensorRotX,
+                        parts[selectedGraphPart].sensorRotY,
+                        parts[selectedGraphPart].sensorRotZ
+                    };
+                }
+            }
+
+            // Legend + Live Numerical Readout for the Selected Part
+            float curP = parts[selectedGraphPart].sensorRotX;
+            float curY = parts[selectedGraphPart].sensorRotY;
+            float curR = parts[selectedGraphPart].sensorRotZ;
+
+            DrawRectangle((int)rightX + 18, (int)rightY + 46, 14, 14, RED);
+            DrawText(TextFormat("Pitch (X): %+6.1f deg", curP), (int)rightX + 38, (int)rightY + 45, 15, RAYWHITE);
+
+            DrawRectangle((int)rightX + 230, (int)rightY + 46, 14, 14, LIME);
+            DrawText(TextFormat("Yaw (Y): %+6.1f deg", curY), (int)rightX + 250, (int)rightY + 45, 15, RAYWHITE);
+
+            DrawRectangle((int)rightX + 435, (int)rightY + 46, 14, 14, SKYBLUE);
+            DrawText(TextFormat("Roll (Z): %+6.1f deg", curR), (int)rightX + 455, (int)rightY + 45, 15, RAYWHITE);
+
+            // Graph Plot Canvas Area
+            float plotX = rightX + 62.0f;
+            float plotY = rightY + 78.0f;
+            float plotW = rightW - 82.0f;
+            float plotH = rightH - 110.0f;
+
+            DrawRectangle((int)plotX, (int)plotY, (int)plotW, (int)plotH, (Color){ 16, 20, 25, 255 });
+            DrawRectangleLines((int)plotX, (int)plotY, (int)plotW, (int)plotH, SKYBLUE);
+
+            // Horizontal Degree Grid Lines (+180, +90, 0, -90, -180)
+            const float gridAngles[5] = { 180.0f, 90.0f, 0.0f, -90.0f, -180.0f };
+            for (int g = 0; g < 5; g++) {
+                float normY = (180.0f - gridAngles[g]) / 360.0f;
+                float gy = plotY + normY * plotH;
+                Color lineCol = (g == 2) ? GRAY : (Color){ 36, 44, 54, 255 };
+                DrawLine((int)plotX, (int)gy, (int)(plotX + plotW), (int)gy, lineCol);
+                DrawText(TextFormat("%+.0f", gridAngles[g]), (int)rightX + 14, (int)gy - 7, 13, LIGHTGRAY);
+            }
+
+            // Vertical Time Grid Lines
+            for (int v = 1; v < 6; v++) {
+                float vx = plotX + (plotW / 6.0f) * v;
+                DrawLine((int)vx, (int)plotY, (int)vx, (int)(plotY + plotH), (Color){ 32, 39, 48, 255 });
+            }
+
+            // Plot 3 Curves (Pitch = RED, Yaw = LIME, Roll = SKYBLUE)
+            const std::vector<Vector3>& hist = jointAngleHistory[selectedGraphPart];
+            if ((int)hist.size() >= 2) {
+                float stepX = plotW / (float)(GRAPH_HISTORY_LEN - 1);
+                for (int k = 0; k < GRAPH_HISTORY_LEN - 1; k++) {
+                    float x1 = plotX + k * stepX;
+                    float x2 = plotX + (k + 1) * stepX;
+
+                    // Pitch (X)
+                    float py1 = plotY + ((180.0f - Clamp(hist[k].x, -180.0f, 180.0f)) / 360.0f) * plotH;
+                    float py2 = plotY + ((180.0f - Clamp(hist[k + 1].x, -180.0f, 180.0f)) / 360.0f) * plotH;
+                    DrawLineEx((Vector2){ x1, py1 }, (Vector2){ x2, py2 }, 2.2f, RED);
+
+                    // Yaw (Y)
+                    float yy1 = plotY + ((180.0f - Clamp(hist[k].y, -180.0f, 180.0f)) / 360.0f) * plotH;
+                    float yy2 = plotY + ((180.0f - Clamp(hist[k + 1].y, -180.0f, 180.0f)) / 360.0f) * plotH;
+                    DrawLineEx((Vector2){ x1, yy1 }, (Vector2){ x2, yy2 }, 2.2f, LIME);
+
+                    // Roll (Z)
+                    float ry1 = plotY + ((180.0f - Clamp(hist[k].z, -180.0f, 180.0f)) / 360.0f) * plotH;
+                    float ry2 = plotY + ((180.0f - Clamp(hist[k + 1].z, -180.0f, 180.0f)) / 360.0f) * plotH;
+                    DrawLineEx((Vector2){ x1, ry1 }, (Vector2){ x2, ry2 }, 2.2f, SKYBLUE);
+                }
+            }
+
+            DrawText("Time (Latest samples on the right ->)", (int)plotX + 10, (int)(plotY + plotH + 6), 13, LIGHTGRAY);
 
         } else if (isConnectMode) {
             // ================= SUIT CONNECTION & HUB SCAN PAGE =================
@@ -1696,6 +1783,7 @@ int main() {
                     Rectangle itemRect = { winRect.x + 15, winRect.y + 75 + (float)(row * 20), 270, 20 };
                     if (CheckCollisionPointRec(mousePos, itemRect)) {
                         selectedPart = (selectedPart == partIdx) ? -1 : partIdx;
+                        if (selectedPart != -1) selectedGraphPart = selectedPart;
                         break;
                     }
                 }
@@ -1739,6 +1827,7 @@ int main() {
                         selectedPart = -1; // Deselect when clicking the already selected part
                     } else {
                         selectedPart = hoveredPart3D;
+                        selectedGraphPart = selectedPart;
                     }
                     uiClickConsumed = true;
                 }
@@ -1922,6 +2011,7 @@ int main() {
             int jaW = MeasureText("Joint Activity", 14);
             DrawText("Joint Activity", (int)(btnJointActRect.x + (btnJointActRect.width - jaW) / 2), (int)btnJointActRect.y + 7, 14, btnJointActHover ? BLACK : RAYWHITE);
             if (canInteract3D && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && btnJointActHover) {
+                if (selectedPart != -1) selectedGraphPart = selectedPart;
                 isJointActivityMode = true;
                 showControlWindow = false;
                 showKeybindsWindow = false;
@@ -2175,7 +2265,7 @@ int main() {
                 ty += 19.0f;
                 DrawText("- Motion Recorder: Record joint trajectories (REC / STOP / PLAY) & Export CSV.", (int)tx + 10, (int)ty, 14, RAYWHITE);
                 ty += 19.0f;
-                DrawText("- Joint Activity: Monitor live Pitch/Yaw/Roll angles, flex bars & Min/Max peaks.", (int)tx + 10, (int)ty, 14, RAYWHITE);
+                DrawText("- Joint Activity: Select any joint to plot real-time Pitch/Yaw/Roll waveforms.", (int)tx + 10, (int)ty, 14, RAYWHITE);
 
                 Rectangle btnGotIt = { modalX + (modalW - 160.0f) / 2.0f, modalY + modalH - 46.0f, 160.0f, 32.0f };
                 bool gotItHover = CheckCollisionPointRec(mousePos, btnGotIt);
