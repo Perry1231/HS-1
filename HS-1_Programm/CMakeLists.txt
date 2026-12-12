@@ -31,20 +31,28 @@ FetchContent_MakeAvailable(raylib)
 
 # 4. Main project
 add_executable(HS1_App
-    app.cpp
-    serial_reader.cpp
+    app/main.cpp
+    app/skeleton_kinematics.cpp
+    app/file_utils.cpp
+    app/viewport_3d.cpp
+    app/ui_screens.cpp
+    core/serial_reader.cpp
 )
 
-target_include_directories(HS1_App PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(HS1_App PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/app
+    ${CMAKE_CURRENT_SOURCE_DIR}/core
+)
 
-target_link_libraries(HS1_App PRIVATE 
-    raylib 
+target_link_libraries(HS1_App PRIVATE
+    raylib
     nlohmann_json::nlohmann_json
 )
 
 if(WIN32)
     target_link_libraries(HS1_App PRIVATE winmm setupapi gdi32 opengl32)
-    
+
     # Embed MinGW runtime (libstdc++, libgcc, winpthread) inside the .exe
     if(MINGW)
         target_link_options(HS1_App PRIVATE -static -static-libgcc -static-libstdc++)

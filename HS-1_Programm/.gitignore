@@ -15,6 +15,7 @@ CPackSourceConfig.cmake
 *.o
 *.obj
 *.zip
+*.tools
 
 # Motion recordings & local runtime settings
 *.csv
