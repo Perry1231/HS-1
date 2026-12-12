@@ -1,10 +1,6 @@
-Ось детальний, професійно оформлений **`README.md`** для головного опису репозиторію на GitHub. Він написаний англійською (стандарт для open-source проєктів), охоплює всю архітектуру проєкту, функціонал інтерфейсу, апаратну частину, інструкцію зі збірки та запуску портативної версії.
 
-Ти можеш просто скопіювати цей текст і вставити його у свій файл **`README.md`** у корені репозиторію.
 
----
 
-```markdown
 # HS-1 Exoskeleton — Full-Body Kinematic Configurator & Telemetry Visualizer
 
 **HS-1 Visualizer** is a high-performance, standalone C++ desktop application built with **Raylib** for real-time 3D kinematic visualization, sensor calibration, motion recording, and telemetry diagnostics of the **13-node HS-1 full-body motion-tracking suit**.
