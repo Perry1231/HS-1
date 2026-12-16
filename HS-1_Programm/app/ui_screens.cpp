@@ -50,7 +50,79 @@ void DrawJointActivityScreen(AppState& state, Vector2 mousePos) {
             state.maxPitchSeen[i] = state.parts[i].sensorRotX;
         }
     }
+    // Interactive Timeline Scrubber Bar
+    float barX = px + 20.0f, barY = 180.0f, barW = panelW - 40.0f, barH = 18.0f;
+    Rectangle timelineRect = { barX, barY, barW, barH };
+    DrawRectangleRec(timelineRect, DARKGRAY);
+    DrawRectangleLines((int)barX, (int)barY, (int)barW, (int)barH, GRAY);
 
+    if (!state.recordedFrames.empty() && durationSec > 0.001f) {
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, timelineRect) && !state.isRecording) {
+            state.isDraggingTimeline = true;
+            state.isPaused = true;
+        }
+        if (state.isDraggingTimeline) {
+            if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                float norm = Clamp((mousePos.x - barX) / barW, 0.0f, 1.0f);
+                state.playbackTime = norm * durationSec;
+            } else {
+                state.isDraggingTimeline = false;
+            }
+        }
+
+        // Highlight active Trim region [A .. B]
+        float endT = (state.trimEndTime > state.trimStartTime && state.trimEndTime <= durationSec) ? state.trimEndTime : durationSec;
+        float startX = barX + (Clamp(state.trimStartTime, 0.0f, durationSec) / durationSec) * barW;
+        float endX   = barX + (endT / durationSec) * barW;
+        DrawRectangle((int)startX, (int)barY + 1, (int)(endX - startX), (int)barH - 2, (Color){ 40, 110, 160, 180 });
+
+        // Current Playhead Cursor
+        float progress = Clamp(state.playbackTime / durationSec, 0.0f, 1.0f);
+        float headX = barX + progress * barW;
+        DrawRectangle((int)headX - 3, (int)barY - 2, 6, (int)barH + 4, state.isRecording ? RED : GOLD);
+    }
+
+    // Trim Controls Row: [Set A] [Set B] [TRIM]
+    float trimBtnW = (barW - 12.0f) / 3.0f;
+    Rectangle btnSetA = { barX, 204.0f, trimBtnW, 24.0f };
+    Rectangle btnSetB = { barX + trimBtnW + 6.0f, 204.0f, trimBtnW, 24.0f };
+    Rectangle btnTrim = { barX + (trimBtnW + 6.0f) * 2.0f, 204.0f, trimBtnW, 24.0f };
+
+    auto DrawMiniBtn = [&](Rectangle r, const char* txt, Color bg) {
+        bool hov = CheckCollisionPointRec(mousePos, r);
+        DrawRectangleRec(r, hov ? GOLD : bg);
+        DrawRectangleLines((int)r.x, (int)r.y, (int)r.width, (int)r.height, BLACK);
+        DrawUiText(f, txt, r.x + (r.width - MeasureUiText(f, txt, 12)) / 2.0f, r.y + 6, 12, hov ? BLACK : RAYWHITE);
+        return (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hov);
+    };
+
+    if (DrawMiniBtn(btnSetA, TextFormat("A: %.1fs", state.trimStartTime), DARKGRAY) && !state.recordedFrames.empty()) {
+        state.trimStartTime = state.playbackTime;
+    }
+    if (DrawMiniBtn(btnSetB, TextFormat("B: %.1fs", (state.trimEndTime > 0.0f) ? state.trimEndTime : durationSec), DARKGRAY) && !state.recordedFrames.empty()) {
+        state.trimEndTime = state.playbackTime;
+    }
+    if (DrawMiniBtn(btnTrim, "TRIM [A-B]", MAROON) && !state.recordedFrames.empty()) {
+        float endT = (state.trimEndTime > state.trimStartTime) ? state.trimEndTime : durationSec;
+        std::vector<MotionFrame> trimmed;
+        for (const auto& fr : state.recordedFrames) {
+            if (fr.timestamp >= state.trimStartTime && fr.timestamp <= endT) {
+                MotionFrame copy = fr;
+                copy.timestamp -= state.trimStartTime;
+                trimmed.push_back(copy);
+            }
+        }
+        if (!trimmed.empty()) {
+            state.recordedFrames = trimmed;
+            state.trimStartTime = 0.0f;
+            state.trimEndTime = trimmed.back().timestamp;
+            state.playbackTime = 0.0f;
+            state.playbackFrameIndex = 0;
+            state.recorderMsgText = TextFormat("Trimmed to %i frames!", (int)trimmed.size());
+            state.recorderMsgTimer = 3.0f;
+        }
+    }
+    
     float rowStartY = leftY + 38.0f;
     float rowH = (leftH - 46.0f) / (float)TOTAL_PARTS;
     if (rowH > 42.0f) rowH = 42.0f;

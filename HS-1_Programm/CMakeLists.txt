@@ -37,6 +37,7 @@ add_executable(HS1_App
     app/viewport_3d.cpp
     app/ui_screens.cpp
     core/serial_reader.cpp
+    core/udp_streamer.cpp
 )
 
 target_include_directories(HS1_App PRIVATE

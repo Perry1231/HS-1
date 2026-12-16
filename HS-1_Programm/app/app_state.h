@@ -70,6 +70,16 @@ struct AppState {
 
     AppScreen currentScreen = AppScreen::VIEWPORT_3D;
 
+    // Timeline Scrubber & Trimming
+    bool isPaused = false;
+    bool isDraggingTimeline = false;
+    float trimStartTime = 0.0f;
+    float trimEndTime = 0.0f;
+
+    // Simulator UDP Streaming
+    bool udpStreamEnabled = false;
+    int udpTargetPort = 9000;
+    
     // System & Window Options
     ResolutionOption resolutions[4] = {
         { "1280 x 720 (HD)",      1280, 720  },

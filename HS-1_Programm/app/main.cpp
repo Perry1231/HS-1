@@ -2,6 +2,7 @@
 #include "skeleton_kinematics.h"
 #include "viewport_3d.h"
 #include "ui_screens.h"
+#include "udp_streamer.h"
 
 int main() {
     AppState state;
@@ -12,6 +13,7 @@ int main() {
     }
 
     LoadProgramSettings(state);
+    InitUdpStreamer();
 
     SetConfigFlags(FLAG_MSAA_4X_HINT);
     InitWindow(state.resolutions[state.selectedResolution].width,
@@ -40,25 +42,31 @@ int main() {
 
         bool telemetryFrameArrived = false;
 
-        // 1. Update Playback or Demo Simulation
-        if (state.isPlaying && !state.recordedFrames.empty()) {
+        // 1. Update Playback (with Pause & Timeline Scrubber support) or Demo Simulation
+        if (!state.recordedFrames.empty() && (state.isPlaying || state.isPaused || state.isDraggingTimeline)) {
             float totalDuration = state.recordedFrames.back().timestamp;
-            state.playbackTime += dt * state.playbackSpeed;
-            if (totalDuration > 0.001f && state.playbackTime > totalDuration) {
-                state.playbackTime = fmodf(state.playbackTime, totalDuration);
-                state.playbackFrameIndex = 0;
+            if (state.isPlaying && !state.isPaused && !state.isDraggingTimeline) {
+                state.playbackTime += dt * state.playbackSpeed;
+                if (totalDuration > 0.001f && state.playbackTime > totalDuration) {
+                    state.playbackTime = fmodf(state.playbackTime, totalDuration);
+                    state.playbackFrameIndex = 0;
+                }
             }
-            while (state.playbackFrameIndex + 1 < (int)state.recordedFrames.size() &&
-                   state.recordedFrames[state.playbackFrameIndex + 1].timestamp <= state.playbackTime) {
-                state.playbackFrameIndex++;
+
+            int targetIdx = 0;
+            for (int f = 0; f < (int)state.recordedFrames.size(); f++) {
+                if (state.recordedFrames[f].timestamp <= state.playbackTime) targetIdx = f;
+                else break;
             }
-            const MotionFrame& frame = state.recordedFrames[state.playbackFrameIndex];
+            state.playbackFrameIndex = targetIdx;
+
+            const MotionFrame& frame = state.recordedFrames[targetIdx];
             for (int i = 0; i < TOTAL_PARTS; i++) {
                 state.parts[i].sensorRotX = frame.angles[i].x;
                 state.parts[i].sensorRotY = frame.angles[i].y;
                 state.parts[i].sensorRotZ = frame.angles[i].z;
             }
-            telemetryFrameArrived = true;
+            telemetryFrameArrived = state.isPlaying && !state.isPaused;
         } else if (state.demoWaveMode) {
             float t = (float)GetTime() * 2.2f;
             float shoulderWave = sinf(t) * 25.0f;
@@ -76,6 +84,11 @@ int main() {
 
             for (int i = 0; i < TOTAL_PARTS; i++) state.bodyConnected[i] = true;
             telemetryFrameArrived = true;
+        }
+
+        // Stream live joint angles to external simulator (MuJoCo / Unity / Blender) via UDP
+        if (state.udpStreamEnabled) {
+            SendSkeletonTelemetryUdp(state, state.udpTargetPort);
         }
 
         // 2. Update Joint Activity, Min/Max Peaks & Oscilloscope History
@@ -213,6 +226,7 @@ int main() {
         EndDrawing();
     }
 
+    ShutdownUdpStreamer();
     if (state.uiFont.texture.id != GetFontDefault().texture.id) {
         UnloadFont(state.uiFont);
     }
