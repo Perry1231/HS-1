@@ -50,79 +50,7 @@ void DrawJointActivityScreen(AppState& state, Vector2 mousePos) {
             state.maxPitchSeen[i] = state.parts[i].sensorRotX;
         }
     }
-    // Interactive Timeline Scrubber Bar
-    float barX = px + 20.0f, barY = 180.0f, barW = panelW - 40.0f, barH = 18.0f;
-    Rectangle timelineRect = { barX, barY, barW, barH };
-    DrawRectangleRec(timelineRect, DARKGRAY);
-    DrawRectangleLines((int)barX, (int)barY, (int)barW, (int)barH, GRAY);
 
-    if (!state.recordedFrames.empty() && durationSec > 0.001f) {
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, timelineRect) && !state.isRecording) {
-            state.isDraggingTimeline = true;
-            state.isPaused = true;
-        }
-        if (state.isDraggingTimeline) {
-            if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-                float norm = Clamp((mousePos.x - barX) / barW, 0.0f, 1.0f);
-                state.playbackTime = norm * durationSec;
-            } else {
-                state.isDraggingTimeline = false;
-            }
-        }
-
-        // Highlight active Trim region [A .. B]
-        float endT = (state.trimEndTime > state.trimStartTime && state.trimEndTime <= durationSec) ? state.trimEndTime : durationSec;
-        float startX = barX + (Clamp(state.trimStartTime, 0.0f, durationSec) / durationSec) * barW;
-        float endX   = barX + (endT / durationSec) * barW;
-        DrawRectangle((int)startX, (int)barY + 1, (int)(endX - startX), (int)barH - 2, (Color){ 40, 110, 160, 180 });
-
-        // Current Playhead Cursor
-        float progress = Clamp(state.playbackTime / durationSec, 0.0f, 1.0f);
-        float headX = barX + progress * barW;
-        DrawRectangle((int)headX - 3, (int)barY - 2, 6, (int)barH + 4, state.isRecording ? RED : GOLD);
-    }
-
-    // Trim Controls Row: [Set A] [Set B] [TRIM]
-    float trimBtnW = (barW - 12.0f) / 3.0f;
-    Rectangle btnSetA = { barX, 204.0f, trimBtnW, 24.0f };
-    Rectangle btnSetB = { barX + trimBtnW + 6.0f, 204.0f, trimBtnW, 24.0f };
-    Rectangle btnTrim = { barX + (trimBtnW + 6.0f) * 2.0f, 204.0f, trimBtnW, 24.0f };
-
-    auto DrawMiniBtn = [&](Rectangle r, const char* txt, Color bg) {
-        bool hov = CheckCollisionPointRec(mousePos, r);
-        DrawRectangleRec(r, hov ? GOLD : bg);
-        DrawRectangleLines((int)r.x, (int)r.y, (int)r.width, (int)r.height, BLACK);
-        DrawUiText(f, txt, r.x + (r.width - MeasureUiText(f, txt, 12)) / 2.0f, r.y + 6, 12, hov ? BLACK : RAYWHITE);
-        return (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hov);
-    };
-
-    if (DrawMiniBtn(btnSetA, TextFormat("A: %.1fs", state.trimStartTime), DARKGRAY) && !state.recordedFrames.empty()) {
-        state.trimStartTime = state.playbackTime;
-    }
-    if (DrawMiniBtn(btnSetB, TextFormat("B: %.1fs", (state.trimEndTime > 0.0f) ? state.trimEndTime : durationSec), DARKGRAY) && !state.recordedFrames.empty()) {
-        state.trimEndTime = state.playbackTime;
-    }
-    if (DrawMiniBtn(btnTrim, "TRIM [A-B]", MAROON) && !state.recordedFrames.empty()) {
-        float endT = (state.trimEndTime > state.trimStartTime) ? state.trimEndTime : durationSec;
-        std::vector<MotionFrame> trimmed;
-        for (const auto& fr : state.recordedFrames) {
-            if (fr.timestamp >= state.trimStartTime && fr.timestamp <= endT) {
-                MotionFrame copy = fr;
-                copy.timestamp -= state.trimStartTime;
-                trimmed.push_back(copy);
-            }
-        }
-        if (!trimmed.empty()) {
-            state.recordedFrames = trimmed;
-            state.trimStartTime = 0.0f;
-            state.trimEndTime = trimmed.back().timestamp;
-            state.playbackTime = 0.0f;
-            state.playbackFrameIndex = 0;
-            state.recorderMsgText = TextFormat("Trimmed to %i frames!", (int)trimmed.size());
-            state.recorderMsgTimer = 3.0f;
-        }
-    }
-    
     float rowStartY = leftY + 38.0f;
     float rowH = (leftH - 46.0f) / (float)TOTAL_PARTS;
     if (rowH > 42.0f) rowH = 42.0f;
@@ -259,8 +187,8 @@ void DrawConnectScreen(AppState& state, Vector2 mousePos) {
     DrawRectangleLines((int)leftBoxX, (int)leftBoxY, (int)leftBoxW, (int)leftBoxH, GRAY);
     DrawUiText(f, "1. MAIN HUB & SERIAL LINK", leftBoxX + 20, leftBoxY + 18, 18, SKYBLUE);
 
-    Rectangle comSelRect  = { leftBoxX + 180.0f, leftBoxY + 60.0f, 220.0f, 34.0f };
-    Rectangle baudSelRect = { leftBoxX + 180.0f, leftBoxY + 110.0f, 220.0f, 34.0f };
+    Rectangle comSelRect  = { leftBoxX + 180.0f, leftBoxY + 58.0f, 220.0f, 34.0f };
+    Rectangle baudSelRect = { leftBoxX + 180.0f, leftBoxY + 104.0f, 220.0f, 34.0f };
     bool uiClickConsumed = false;
 
     if (state.activeConnectDropdown != -1 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -281,42 +209,42 @@ void DrawConnectScreen(AppState& state, Vector2 mousePos) {
 
     bool canClickConn = (!uiClickConsumed && state.activeConnectDropdown == -1);
 
-    DrawUiText(f, "Hub COM Port:", leftBoxX + 20, leftBoxY + 68, 16, RAYWHITE);
+    DrawUiText(f, "Hub COM Port:", leftBoxX + 20, leftBoxY + 66, 16, RAYWHITE);
     bool hoverComSel = canClickConn && CheckCollisionPointRec(mousePos, comSelRect);
     DrawRectangleRec(comSelRect, hoverComSel ? LIGHTGRAY : WHITE);
     DrawRectangleLines((int)comSelRect.x, (int)comSelRect.y, (int)comSelRect.width, (int)comSelRect.height, BLACK);
     DrawUiText(f, TextFormat("%s [v]", state.comPorts[state.selectedComPort]), comSelRect.x + 12, comSelRect.y + 9, 15, BLACK);
     if (canClickConn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverComSel) { state.activeConnectDropdown = 0; canClickConn = false; }
 
-    DrawUiText(f, "UART Baud Rate:", leftBoxX + 20, leftBoxY + 118, 16, RAYWHITE);
+    DrawUiText(f, "UART Baud Rate:", leftBoxX + 20, leftBoxY + 112, 16, RAYWHITE);
     bool hoverBaudSel = canClickConn && CheckCollisionPointRec(mousePos, baudSelRect);
     DrawRectangleRec(baudSelRect, hoverBaudSel ? LIGHTGRAY : WHITE);
     DrawRectangleLines((int)baudSelRect.x, (int)baudSelRect.y, (int)baudSelRect.width, (int)baudSelRect.height, BLACK);
     DrawUiText(f, TextFormat("%i baud [v]", state.baudRates[state.selectedBaudRate]), baudSelRect.x + 12, baudSelRect.y + 9, 15, BLACK);
     if (canClickConn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverBaudSel) { state.activeConnectDropdown = 1; canClickConn = false; }
 
-    DrawUiText(f, "Hub Status:", leftBoxX + 20, leftBoxY + 170, 16, LIGHTGRAY);
+    DrawUiText(f, "Hub Status:", leftBoxX + 20, leftBoxY + 156, 16, LIGHTGRAY);
     DrawUiText(f, state.isHubConnected ? TextFormat("CONNECTED (%s)", state.comPorts[state.selectedComPort]) : "STANDBY / WAITING",
-               leftBoxX + 180, leftBoxY + 170, 16, state.isHubConnected ? LIME : GOLD);
+               leftBoxX + 180, leftBoxY + 156, 16, state.isHubConnected ? LIME : GOLD);
 
-    Rectangle btnScanSuit = { leftBoxX + 20.0f, leftBoxY + 215.0f, leftBoxW - 40.0f, 44.0f };
+    Rectangle btnScanSuit = { leftBoxX + 20.0f, leftBoxY + 195.0f, leftBoxW - 40.0f, 40.0f };
     bool hoverScanSuit = canClickConn && CheckCollisionPointRec(mousePos, btnScanSuit);
     DrawRectangleRec(btnScanSuit, hoverScanSuit ? LIME : (Color){ 35, 160, 75, 255 });
     DrawRectangleLines((int)btnScanSuit.x, (int)btnScanSuit.y, (int)btnScanSuit.width, (int)btnScanSuit.height, RAYWHITE);
     const char* scanLbl = "CONNECT & SCAN SUIT (CMD:SCAN)";
-    DrawUiText(f, scanLbl, btnScanSuit.x + (btnScanSuit.width - MeasureUiText(f, scanLbl, 16)) / 2.0f, btnScanSuit.y + 14, 16, BLACK);
+    DrawUiText(f, scanLbl, btnScanSuit.x + (btnScanSuit.width - MeasureUiText(f, scanLbl, 15)) / 2.0f, btnScanSuit.y + 12, 15, BLACK);
     if (canClickConn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverScanSuit) {
         state.isHubConnected = true;
         state.connectMsgText = TextFormat("Sent CMD:SCAN to %s @ %i baud", state.comPorts[state.selectedComPort], state.baudRates[state.selectedBaudRate]);
         state.connectMsgTimer = 4.0f;
     }
 
-    Rectangle btnConnTare = { leftBoxX + 20.0f, leftBoxY + 272.0f, leftBoxW - 40.0f, 38.0f };
+    Rectangle btnConnTare = { leftBoxX + 20.0f, leftBoxY + 245.0f, leftBoxW - 40.0f, 36.0f };
     bool hoverConnTare = canClickConn && CheckCollisionPointRec(mousePos, btnConnTare);
     DrawRectangleRec(btnConnTare, hoverConnTare ? GOLD : ORANGE);
     DrawRectangleLines((int)btnConnTare.x, (int)btnConnTare.y, (int)btnConnTare.width, (int)btnConnTare.height, BLACK);
     const char* tareLbl = "Zero / Tare Suit Pose (CMD:TARE)";
-    DrawUiText(f, tareLbl, btnConnTare.x + (btnConnTare.width - MeasureUiText(f, tareLbl, 15)) / 2.0f, btnConnTare.y + 11, 15, BLACK);
+    DrawUiText(f, tareLbl, btnConnTare.x + (btnConnTare.width - MeasureUiText(f, tareLbl, 15)) / 2.0f, btnConnTare.y + 10, 15, BLACK);
     if (canClickConn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverConnTare) {
         for (int i = 0; i < TOTAL_PARTS; i++) {
             state.parts[i].sensorRotX = state.parts[i].sensorRotY = state.parts[i].sensorRotZ = 0.0f;
@@ -325,12 +253,12 @@ void DrawConnectScreen(AppState& state, Vector2 mousePos) {
         state.connectMsgTimer = 3.5f;
     }
 
-    Rectangle btnDisconn = { leftBoxX + 20.0f, leftBoxY + 322.0f, leftBoxW - 40.0f, 36.0f };
+    Rectangle btnDisconn = { leftBoxX + 20.0f, leftBoxY + 291.0f, leftBoxW - 40.0f, 34.0f };
     bool hoverDisconn = canClickConn && CheckCollisionPointRec(mousePos, btnDisconn);
     DrawRectangleRec(btnDisconn, hoverDisconn ? RED : MAROON);
     DrawRectangleLines((int)btnDisconn.x, (int)btnDisconn.y, (int)btnDisconn.width, (int)btnDisconn.height, RAYWHITE);
     const char* discLbl = "Disconnect Suit";
-    DrawUiText(f, discLbl, btnDisconn.x + (btnDisconn.width - MeasureUiText(f, discLbl, 15)) / 2.0f, btnDisconn.y + 10, 15, RAYWHITE);
+    DrawUiText(f, discLbl, btnDisconn.x + (btnDisconn.width - MeasureUiText(f, discLbl, 15)) / 2.0f, btnDisconn.y + 9, 15, RAYWHITE);
     if (canClickConn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverDisconn) {
         state.isHubConnected = false;
         if (!state.demoWaveMode) {
@@ -340,8 +268,25 @@ void DrawConnectScreen(AppState& state, Vector2 mousePos) {
         state.connectMsgTimer = 3.0f;
     }
 
+    // Simulator UDP Stream Toggle (MuJoCo / Unity / Blender)
+    Rectangle btnUdpStream = { leftBoxX + 20.0f, leftBoxY + 340.0f, leftBoxW - 40.0f, 38.0f };
+    bool hoverUdp = canClickConn && CheckCollisionPointRec(mousePos, btnUdpStream);
+    DrawRectangleRec(btnUdpStream, state.udpStreamEnabled ? (hoverUdp ? LIME : (Color){ 30, 145, 90, 255 }) : (hoverUdp ? SKYBLUE : (Color){ 45, 75, 110, 255 }));
+    DrawRectangleLines((int)btnUdpStream.x, (int)btnUdpStream.y, (int)btnUdpStream.width, (int)btnUdpStream.height, RAYWHITE);
+    const char* udpLbl = state.udpStreamEnabled
+        ? TextFormat("SIMULATOR UDP :%i [STREAMING ON]", state.udpTargetPort)
+        : TextFormat("SIMULATOR UDP :%i [OFF]", state.udpTargetPort);
+    DrawUiText(f, udpLbl, btnUdpStream.x + (btnUdpStream.width - MeasureUiText(f, udpLbl, 14)) / 2.0f, btnUdpStream.y + 12, 14, state.udpStreamEnabled ? BLACK : RAYWHITE);
+    if (canClickConn && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverUdp) {
+        state.udpStreamEnabled = !state.udpStreamEnabled;
+        state.connectMsgText = state.udpStreamEnabled
+            ? TextFormat("Streaming JSON to 127.0.0.1:%i", state.udpTargetPort)
+            : "Simulator UDP stream stopped.";
+        state.connectMsgTimer = 3.0f;
+    }
+
     if (state.connectMsgTimer > 0.0f) {
-        DrawUiText(f, state.connectMsgText.c_str(), leftBoxX + 20, leftBoxY + 380, 14, YELLOW);
+        DrawUiText(f, state.connectMsgText.c_str(), leftBoxX + 20, leftBoxY + 394, 14, YELLOW);
     }
 
     // Right Panel: 13-Node Matrix
@@ -676,9 +621,9 @@ void DrawRecorderScreen(AppState& state, Vector2 mousePos) {
             if ((int)(GetTime() * 4.0) % 2 == 0) DrawCircle(36, 86, 6.0f, WHITE);
             DrawUiText(f, "REC IN PROGRESS", 50, 79, 14, RAYWHITE);
         } else if (state.isPlaying) {
-            DrawRectangle(20, 72, 175, 28, (Color){ 20, 140, 40, 220 });
-            DrawRectangleLines(20, 72, 175, 28, RAYWHITE);
-            DrawUiText(f, TextFormat("PLAYBACK (%.1fx)", state.playbackSpeed), 32, 79, 14, RAYWHITE);
+            DrawRectangle(20, 72, 195, 28, state.isPaused ? (Color){ 180, 130, 20, 220 } : (Color){ 20, 140, 40, 220 });
+            DrawRectangleLines(20, 72, 195, 28, RAYWHITE);
+            DrawUiText(f, state.isPaused ? "PAUSED (SCRUBBING)" : TextFormat("PLAYBACK (%.1fx)", state.playbackSpeed), 30, 79, 14, RAYWHITE);
         }
     EndScissorMode();
 
@@ -695,38 +640,111 @@ void DrawRecorderScreen(AppState& state, Vector2 mousePos) {
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && btnBackRecHover) {
         state.currentScreen = AppScreen::VIEWPORT_3D;
         state.isRecording = false;
+        state.isPaused = false;
+        state.isDraggingTimeline = false;
         if (state.isPlaying) { state.isPlaying = false; state.demoWaveMode = state.savedDemoStateBeforePlay; }
     }
 
     DrawLine((int)px + 15, 60, (int)px + panelW - 15, 60, GRAY);
 
     float durationSec = state.recordedFrames.empty() ? 0.0f : state.recordedFrames.back().timestamp;
-    DrawUiText(f, "Status:", px + 20, 75, 15, LIGHTGRAY);
-    DrawUiText(f, state.isRecording ? "RECORDING" : (state.isPlaying ? "PLAYING" : "READY / IDLE"),
-               px + 95, 75, 15, state.isRecording ? RED : (state.isPlaying ? LIME : SKYBLUE));
+    DrawUiText(f, "Status:", px + 20, 72, 15, LIGHTGRAY);
+    DrawUiText(f, state.isRecording ? "RECORDING" : (state.isPlaying ? (state.isPaused ? "PAUSED" : "PLAYING") : "READY / IDLE"),
+               px + 95, 72, 15, state.isRecording ? RED : (state.isPlaying ? (state.isPaused ? GOLD : LIME) : SKYBLUE));
 
-    DrawUiText(f, "Frames:", px + 20, 100, 15, LIGHTGRAY);
-    DrawUiText(f, TextFormat("%i", (int)state.recordedFrames.size()), px + 95, 100, 15, RAYWHITE);
+    DrawUiText(f, "Frames:", px + 20, 96, 15, LIGHTGRAY);
+    DrawUiText(f, TextFormat("%i (Frame #%i)", (int)state.recordedFrames.size(), state.playbackFrameIndex), px + 95, 96, 15, RAYWHITE);
 
-    DrawUiText(f, "Duration:", px + 20, 125, 15, LIGHTGRAY);
-    DrawUiText(f, TextFormat("%.2f s", durationSec), px + 95, 125, 15, RAYWHITE);
+    DrawUiText(f, "Time:", px + 20, 120, 15, LIGHTGRAY);
+    DrawUiText(f, TextFormat("%.2f / %.2f s", state.playbackTime, durationSec), px + 95, 120, 15, RAYWHITE);
 
-    DrawUiText(f, "Source:", px + 20, 150, 15, LIGHTGRAY);
-    DrawUiText(f, state.demoWaveMode ? "DEMO SIMULATION" : state.comPorts[state.selectedComPort], px + 95, 150, 15, GOLD);
+    DrawUiText(f, "Source:", px + 20, 144, 15, LIGHTGRAY);
+    DrawUiText(f, state.demoWaveMode ? "DEMO SIMULATION" : state.comPorts[state.selectedComPort], px + 95, 144, 15, GOLD);
 
-    float barX = px + 20.0f, barY = 182.0f, barW = panelW - 40.0f;
-    DrawRectangle((int)barX, (int)barY, (int)barW, 14, DARKGRAY);
-    DrawRectangleLines((int)barX, (int)barY, (int)barW, 14, GRAY);
-    if (!state.recordedFrames.empty()) {
-        float progress = (state.isPlaying && durationSec > 0.001f) ? Clamp(state.playbackTime / durationSec, 0.0f, 1.0f) : 1.0f;
-        DrawRectangle((int)barX + 1, (int)barY + 1, (int)((barW - 2) * progress), 12, state.isRecording ? RED : LIME);
+    // Interactive Timeline Scrubber Bar
+    float barX = px + 20.0f, barY = 172.0f, barW = panelW - 40.0f, barH = 18.0f;
+    Rectangle timelineRect = { barX, barY, barW, barH };
+    DrawRectangleRec(timelineRect, DARKGRAY);
+    DrawRectangleLines((int)barX, (int)barY, (int)barW, (int)barH, GRAY);
+
+    if (!state.recordedFrames.empty() && durationSec > 0.001f) {
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, timelineRect) && !state.isRecording) {
+            if (!state.isPlaying) {
+                state.savedDemoStateBeforePlay = state.demoWaveMode;
+                state.demoWaveMode = false;
+                state.isPlaying = true;
+            }
+            state.isDraggingTimeline = true;
+            state.isPaused = true;
+        }
+        if (state.isDraggingTimeline) {
+            if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                float norm = Clamp((mousePos.x - barX) / barW, 0.0f, 1.0f);
+                state.playbackTime = norm * durationSec;
+            } else {
+                state.isDraggingTimeline = false;
+            }
+        }
+
+        // Highlight active Trim region [A .. B]
+        float endT = (state.trimEndTime > state.trimStartTime && state.trimEndTime <= durationSec) ? state.trimEndTime : durationSec;
+        float startX = barX + (Clamp(state.trimStartTime, 0.0f, durationSec) / durationSec) * barW;
+        float endX   = barX + (endT / durationSec) * barW;
+        DrawRectangle((int)startX, (int)barY + 1, (int)(endX - startX), (int)barH - 2, (Color){ 40, 110, 160, 180 });
+
+        // Current Playhead Cursor
+        float progress = Clamp(state.playbackTime / durationSec, 0.0f, 1.0f);
+        float headX = barX + progress * barW;
+        DrawRectangle((int)headX - 3, (int)barY - 2, 6, (int)barH + 4, state.isRecording ? RED : GOLD);
     }
 
-    DrawUiText(f, "Playback Speed:", px + 20, 212, 14, LIGHTGRAY);
+    // Trim Controls Row: [Set A] [Set B] [TRIM]
+    float trimBtnW = (barW - 12.0f) / 3.0f;
+    Rectangle btnSetA = { barX, 196.0f, trimBtnW, 24.0f };
+    Rectangle btnSetB = { barX + trimBtnW + 6.0f, 196.0f, trimBtnW, 24.0f };
+    Rectangle btnTrim = { barX + (trimBtnW + 6.0f) * 2.0f, 196.0f, trimBtnW, 24.0f };
+
+    auto DrawMiniBtn = [&](Rectangle r, const char* txt, Color bg) {
+        bool hov = CheckCollisionPointRec(mousePos, r);
+        DrawRectangleRec(r, hov ? GOLD : bg);
+        DrawRectangleLines((int)r.x, (int)r.y, (int)r.width, (int)r.height, BLACK);
+        DrawUiText(f, txt, r.x + (r.width - MeasureUiText(f, txt, 12)) / 2.0f, r.y + 6, 12, hov ? BLACK : RAYWHITE);
+        return (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hov);
+    };
+
+    if (DrawMiniBtn(btnSetA, TextFormat("A: %.1fs", state.trimStartTime), DARKGRAY) && !state.recordedFrames.empty()) {
+        state.trimStartTime = state.playbackTime;
+    }
+    if (DrawMiniBtn(btnSetB, TextFormat("B: %.1fs", (state.trimEndTime > 0.0f) ? state.trimEndTime : durationSec), DARKGRAY) && !state.recordedFrames.empty()) {
+        state.trimEndTime = state.playbackTime;
+    }
+    if (DrawMiniBtn(btnTrim, "TRIM [A-B]", MAROON) && !state.recordedFrames.empty()) {
+        float endT = (state.trimEndTime > state.trimStartTime) ? state.trimEndTime : durationSec;
+        std::vector<MotionFrame> trimmed;
+        for (const auto& fr : state.recordedFrames) {
+            if (fr.timestamp >= state.trimStartTime && fr.timestamp <= endT) {
+                MotionFrame copy = fr;
+                copy.timestamp -= state.trimStartTime;
+                trimmed.push_back(copy);
+            }
+        }
+        if (!trimmed.empty()) {
+            state.recordedFrames = trimmed;
+            state.trimStartTime = 0.0f;
+            state.trimEndTime = trimmed.back().timestamp;
+            state.playbackTime = 0.0f;
+            state.playbackFrameIndex = 0;
+            state.recorderMsgText = TextFormat("Trimmed to %i frames!", (int)trimmed.size());
+            state.recorderMsgTimer = 3.0f;
+        }
+    }
+
+    // Playback Speed Row
+    DrawUiText(f, "Playback Speed:", px + 20, 232, 14, LIGHTGRAY);
     float speeds[3] = { 0.5f, 1.0f, 2.0f };
     const char* speedLabels[3] = { "0.5x", "1.0x", "2.0x" };
     for (int s = 0; s < 3; s++) {
-        Rectangle sBtn = { px + 140.0f + s * 60.0f, 207.0f, 54.0f, 24.0f };
+        Rectangle sBtn = { px + 140.0f + s * 60.0f, 227.0f, 54.0f, 24.0f };
         bool sHover = CheckCollisionPointRec(mousePos, sBtn);
         bool isSelectedSpeed = (fabsf(state.playbackSpeed - speeds[s]) < 0.05f);
         DrawRectangleRec(sBtn, isSelectedSpeed ? SKYBLUE : (sHover ? GRAY : DARKGRAY));
@@ -735,7 +753,7 @@ void DrawRecorderScreen(AppState& state, Vector2 mousePos) {
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && sHover) state.playbackSpeed = speeds[s];
     }
 
-    float btnX = px + 25.0f, btnW = panelW - 50.0f, btnH = 42.0f, curY = 248.0f, gapY = 12.0f;
+    float btnX = px + 25.0f, btnW = panelW - 50.0f, btnH = 38.0f, curY = 264.0f, gapY = 10.0f;
 
     auto DrawRecBtn = [&](float y, float h, const char* lbl, int fSize, Color col, Color hoverCol, Color txtCol) {
         Rectangle r = { btnX, y, btnW, h };
@@ -746,19 +764,60 @@ void DrawRecorderScreen(AppState& state, Vector2 mousePos) {
         return (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hover);
     };
 
-    if (DrawRecBtn(curY, btnH, "REC (Start Capture)", 16, state.isRecording ? RED : (Color){ 170, 30, 30, 255 }, MAROON, RAYWHITE)) {
+    if (DrawRecBtn(curY, btnH, "REC (Start Capture)", 15, state.isRecording ? RED : (Color){ 170, 30, 30, 255 }, MAROON, RAYWHITE)) {
         if (state.isPlaying) { state.isPlaying = false; state.demoWaveMode = state.savedDemoStateBeforePlay; }
         state.recordedFrames.clear();
         state.isRecording = true;
+        state.isPaused = false;
+        state.trimStartTime = 0.0f;
+        state.trimEndTime = 0.0f;
         state.recordStartTime = (float)GetTime();
         state.playbackFrameIndex = 0; state.playbackTime = 0.0f;
         state.recorderMsgText = "Recording started..."; state.recorderMsgTimer = 2.5f;
     }
     curY += btnH + gapY;
 
-    if (DrawRecBtn(curY, btnH, "STOP", 16, GRAY, LIGHTGRAY, BLACK)) {
-        if (state.isRecording || state.isPlaying) {
+    // Split row: [PLAY] and [PAUSE]
+    float halfBtnW = (btnW - 8.0f) / 2.0f;
+    Rectangle playRect  = { btnX, curY, halfBtnW, btnH };
+    Rectangle pauseRect = { btnX + halfBtnW + 8.0f, curY, halfBtnW, btnH };
+
+    bool hoverPlay = CheckCollisionPointRec(mousePos, playRect);
+    DrawRectangleRec(playRect, hoverPlay ? GREEN : ((state.isPlaying && !state.isPaused) ? LIME : DARKGREEN));
+    DrawRectangleLines((int)playRect.x, (int)playRect.y, (int)playRect.width, (int)playRect.height, RAYWHITE);
+    DrawUiText(f, "PLAY", playRect.x + (playRect.width - MeasureUiText(f, "PLAY", 15)) / 2.0f, playRect.y + 11, 15, (state.isPlaying && !state.isPaused) ? BLACK : RAYWHITE);
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverPlay) {
+        if (!state.recordedFrames.empty()) {
             state.isRecording = false;
+            if (!state.isPlaying) {
+                state.savedDemoStateBeforePlay = state.demoWaveMode;
+                state.demoWaveMode = false;
+                state.playbackFrameIndex = 0;
+                state.playbackTime = 0.0f;
+            }
+            state.isPlaying = true;
+            state.isPaused = false;
+            state.recorderMsgText = "Playing trajectory..."; state.recorderMsgTimer = 2.0f;
+        } else {
+            state.recorderMsgText = "No frames! Press REC or SELECT CSV."; state.recorderMsgTimer = 3.0f;
+        }
+    }
+
+    bool hoverPause = CheckCollisionPointRec(mousePos, pauseRect);
+    DrawRectangleRec(pauseRect, hoverPause ? GOLD : (state.isPaused ? ORANGE : DARKGRAY));
+    DrawRectangleLines((int)pauseRect.x, (int)pauseRect.y, (int)pauseRect.width, (int)pauseRect.height, RAYWHITE);
+    DrawUiText(f, state.isPaused ? "PAUSED" : "PAUSE", pauseRect.x + (pauseRect.width - MeasureUiText(f, state.isPaused ? "PAUSED" : "PAUSE", 15)) / 2.0f, pauseRect.y + 11, 15, state.isPaused ? BLACK : RAYWHITE);
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && hoverPause && state.isPlaying) {
+        state.isPaused = !state.isPaused;
+    }
+    curY += btnH + gapY;
+
+    if (DrawRecBtn(curY, btnH, "STOP (Reset to 0.0s)", 15, GRAY, LIGHTGRAY, BLACK)) {
+        if (state.isRecording || state.isPlaying || state.isPaused) {
+            state.isRecording = false;
+            state.isPaused = false;
+            state.playbackTime = 0.0f;
+            state.playbackFrameIndex = 0;
             if (state.isPlaying) { state.isPlaying = false; state.demoWaveMode = state.savedDemoStateBeforePlay; }
             state.recorderMsgText = TextFormat("Stopped (%i frames)", (int)state.recordedFrames.size());
             state.recorderMsgTimer = 3.0f;
@@ -766,19 +825,7 @@ void DrawRecorderScreen(AppState& state, Vector2 mousePos) {
     }
     curY += btnH + gapY;
 
-    if (DrawRecBtn(curY, btnH, "PLAY (Replay Motion)", 16, state.isPlaying ? LIME : DARKGREEN, GREEN, state.isPlaying ? BLACK : RAYWHITE)) {
-        if (!state.recordedFrames.empty()) {
-            state.isRecording = false;
-            if (!state.isPlaying) { state.savedDemoStateBeforePlay = state.demoWaveMode; state.demoWaveMode = false; }
-            state.isPlaying = true; state.playbackFrameIndex = 0; state.playbackTime = 0.0f;
-            state.recorderMsgText = "Playing recorded trajectory..."; state.recorderMsgTimer = 2.5f;
-        } else {
-            state.recorderMsgText = "No frames! Press REC or SELECT CSV."; state.recorderMsgTimer = 3.0f;
-        }
-    }
-    curY += btnH + gapY;
-
-    if (DrawRecBtn(curY, btnH, "EXPORT CSV", 16, BLUE, SKYBLUE, RAYWHITE)) {
+    if (DrawRecBtn(curY, btnH, "EXPORT CSV", 15, BLUE, SKYBLUE, RAYWHITE)) {
         if (!state.recordedFrames.empty()) {
             if (ExportMotionCsvToFile("hs1_motion_record.csv", state.recordedFrames)) {
                 state.selectedRecordCsvPath = "hs1_motion_record.csv";
@@ -790,14 +837,15 @@ void DrawRecorderScreen(AppState& state, Vector2 mousePos) {
     }
     curY += btnH + gapY;
 
-    if (DrawRecBtn(curY, 38.0f, "SELECT CSV FILE FROM PC...", 14, (Color){ 45, 95, 145, 255 }, SKYBLUE, RAYWHITE)) {
+    if (DrawRecBtn(curY, 36.0f, "SELECT CSV FILE FROM PC...", 14, (Color){ 45, 95, 145, 255 }, SKYBLUE, RAYWHITE)) {
         std::string picked = OpenCsvFileDialog();
         if (!picked.empty()) {
             state.selectedRecordCsvPath = picked;
             std::vector<MotionFrame> loaded;
             if (LoadMotionCsvFromFile(state.selectedRecordCsvPath, loaded)) {
-                state.isRecording = false; state.isPlaying = false;
+                state.isRecording = false; state.isPlaying = false; state.isPaused = false;
                 state.recordedFrames = loaded; state.playbackFrameIndex = 0; state.playbackTime = 0.0f;
+                state.trimStartTime = 0.0f; state.trimEndTime = loaded.back().timestamp;
                 state.recorderMsgText = TextFormat("Loaded %i frames!", (int)state.recordedFrames.size());
                 state.recorderMsgTimer = 3.5f;
             } else {
@@ -805,17 +853,18 @@ void DrawRecorderScreen(AppState& state, Vector2 mousePos) {
             }
         }
     }
-    curY += 46.0f;
+    curY += 42.0f;
 
     std::string shortCsvName = GetShortFileName(state.selectedRecordCsvPath);
     DrawUiText(f, TextFormat("File: %s", shortCsvName.c_str()), btnX, curY, 13, SKYBLUE);
-    curY += 20.0f;
+    curY += 18.0f;
 
-    if (DrawRecBtn(curY, 36.0f, "RELOAD SELECTED CSV", 14, DARKGRAY, GOLD, RAYWHITE)) {
+    if (DrawRecBtn(curY, 34.0f, "RELOAD SELECTED CSV", 13, DARKGRAY, GOLD, RAYWHITE)) {
         std::vector<MotionFrame> loaded;
         if (LoadMotionCsvFromFile(state.selectedRecordCsvPath, loaded)) {
-            state.isRecording = false; state.isPlaying = false;
+            state.isRecording = false; state.isPlaying = false; state.isPaused = false;
             state.recordedFrames = loaded; state.playbackFrameIndex = 0; state.playbackTime = 0.0f;
+            state.trimStartTime = 0.0f; state.trimEndTime = loaded.back().timestamp;
             state.recorderMsgText = TextFormat("Loaded %i frames from CSV!", (int)state.recordedFrames.size());
             state.recorderMsgTimer = 3.5f;
         } else {
@@ -824,7 +873,7 @@ void DrawRecorderScreen(AppState& state, Vector2 mousePos) {
     }
 
     if (state.recorderMsgTimer > 0.0f) {
-        DrawUiText(f, state.recorderMsgText.c_str(), px + 25, curY + 46, 15, YELLOW);
+        DrawUiText(f, state.recorderMsgText.c_str(), px + 25, curY + 40, 14, YELLOW);
     }
 }
 

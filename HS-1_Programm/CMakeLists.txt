@@ -52,13 +52,15 @@ target_link_libraries(HS1_App PRIVATE
 )
 
 if(WIN32)
-    target_link_libraries(HS1_App PRIVATE winmm setupapi gdi32 opengl32)
+    target_link_libraries(HS1_App PRIVATE winmm setupapi gdi32 opengl32 ws2_32)
 
     # Embed MinGW runtime (libstdc++, libgcc, winpthread) inside the .exe
     if(MINGW)
         target_link_options(HS1_App PRIVATE -static -static-libgcc -static-libstdc++)
     endif()
 endif()
+
+
 
 # 5. Automatically copy the Models folder next to HS1_App.exe after building
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Models")
