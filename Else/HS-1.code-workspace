@@ -1,19 +1,15 @@
 {
 	"folders": [
 		{
-			"path": "."
+			"path": "HS-1"
 		},
 		{
-			"name": "ESP32C3_RIGHT-SHOULDER_2.0",
-			"path": "ESP32C3_RIGHT-SHOULDER_2.0"
+			"name": "ESP32C3-RightHand",
+			"path": "../../../Documents/PlatformIO/Projects/ESP32C3-RightHand"
 		},
 		{
-			"name": "ESP32C3_FOREARM_2.0",
-			"path": "ESP32C3_FOREARM_2.0"
-		},
-		{
-			"name": "ESP32C3_HAND_2.0",
-			"path": "ESP32C3_HAND_2.0"
+			"name": "ESP32C3-Biceps_Shoulder",
+			"path": "HS-1/ESP32C3-Biceps_Shoulder"
 		}
 	],
 	"settings": {}
