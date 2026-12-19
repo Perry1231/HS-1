@@ -1,0 +1,9 @@
+build/ 
+HS-1_Programm/build/ 
+**/.pio/ 
+**/.vscode/ 
+*.o 
+*.d 
+*.obj 
+*.exe 
+*.zip
