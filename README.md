@@ -150,6 +150,4 @@ Remove-Item "release_pkg" -Recurse -Force
 | **`F1`** | Toggle built-in User Guide modal |
 | **`ESC`** | Close modal or toggle cursor lock |
 
-```
-
-```
+All Rights Reserved
